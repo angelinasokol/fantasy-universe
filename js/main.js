@@ -32,10 +32,11 @@ const money=price=>Number(price).toLocaleString('ru-RU')+' ₽';
 const unfinished=b=>b.status==='В процессе';
 function artwork(b){
   const frame=unfinished(b);
-  const alt=b.title+(frame?' — книга ещё пишется':'');
-  return `<span class="jacket${frame?' emerald':''}"><img src="${text(b.cover||img(b.id))}" alt="${text(alt)}" loading="lazy"></span>`;
+  const tagged=frame&&b.id==='not-last'&&!b.cover;
+  const alt=b.title+(frame?' — в процессе':'');
+  const src=b.cover||img(tagged?'in-progress':b.id);
+  return `<span class="jacket${tagged?' tagged':frame?' emerald':''}"><img src="${text(src)}" alt="${text(alt)}" loading="lazy"></span>`;
 }
-const links='<a class="link" href="https://vk.ru/id288601872">Личная страница ВКонтакте</a><a class="link" href="https://vk.ru/club244021518">Сообщество ВКонтакте</a>';
 const progress=id=>'reading:'+(state.user||'guest')+':'+id;
 const saved=id=>get(progress(id),{});
 const sample = [
@@ -61,7 +62,7 @@ function demoBooks() {
 async function loadState(){
   if(demo){
     const user=get('user'),admin=user==='Автор · демонстрация';
-    state={user,admin,orders:user?get('orders',[]):[],name:get('name',admin?'Наталья':'Читатель')};
+    state={user,admin,orders:user?get('orders',[]):[],name:get(admin?'author-name':'name',admin?'Наталья':'Читатель')};
     books=demoBooks().map(b=>({...b,free:1,titles:b.chapters.filter(c=>!c.draft).map(c=>c.title),
       available:b.published&&!unfinished(b)&&(preview||b.chapters.filter(c=>!c.draft).length>1)}));
   }else{
@@ -88,7 +89,9 @@ function chrome(){
   $('#navigation').innerHTML=`<a class="brand" href="${url('index')}" aria-label="Вселенная фэнтези Натальи Маменишкис. Главная"></a>
     ${page==='menu'?'':`<a class="menu-button" href="${url('menu')}">
     <img src="${img('menu')}" alt=""><span>Меню</span></a>`}`;
-  $('#footer').innerHTML=nav('author','Об авторе')+nav('books','Все книги')+nav('account','Личный кабинет')+
+  const footer=$('#footer');
+  footer.hidden=page!=='index';
+  footer.innerHTML=footer.hidden?'':nav('author','Об авторе')+nav('books','Все книги')+nav('account','Личный кабинет')+
     nav('terms','Оферта')+nav('privacy','Конфиденциальность')+nav('consent','Согласие')+
     '<small>© 2026 Наталья Маменишкис</small>';
 }
@@ -133,18 +136,34 @@ function menuPage(){
   root.classList.add('menu-screen');
 }
 function authorPage(){
-  view('Об авторе',`<article class="details"><img src="${img('author')}" alt="Наталья Маменишкис">
-  <div><h2>Наталья Маменишкис</h2>
-  <p>Пишу фантастические повести и романтическое фэнтези. В моих книгах путешествие к океану может открыть тайну прошлого, а поездка в Ирландию — разбудить магический дар.</p>
-  <p>Заглядывайте ко мне ВКонтакте. Буду рада узнать, кого из героев вы запомнили больше всего.</p>
-  <div class="controls">${links}</div><div class="controls">${btn('books','Все книги')}</div></div></article>`);
+  document.title='Об авторе — Наталья Маменишкис';
+  root.className='inner biography';
+  root.innerHTML=`${a('index','← На главную',{},'back')}
+    <article class="author-letter">
+      <figure><img src="${img('author')}" alt="Наталья Маменишкис"></figure>
+      <div class="letter-copy">
+        <h1 class="silver">Наталья Маменишкис</h1>
+        <div class="engraving" aria-hidden="true"></div>
+        <p>Пишу фантастические повести и романтическое фэнтези. В моих книгах путешествие к океану может открыть тайну прошлого, а поездка в Ирландию — разбудить магический дар.</p>
+        <p>Какой герой запомнился вам больше всего? Расскажите мне об этом ВКонтакте.</p>
+        <nav class="vk-links" aria-label="ВКонтакте">
+          <a href="https://vk.ru/id288601872" aria-label="Личная страница ВКонтакте">Моя страница <span aria-hidden="true">↗</span></a>
+          <a href="https://vk.ru/club244021518" aria-label="Сообщество ВКонтакте">Сообщество <span aria-hidden="true">↗</span></a>
+        </nav>
+      </div>
+    </article>
+    <section class="author-titles"><h2 class="section-title">${a('books','Мои книги',{},'')}</h2>
+      <div class="author-row">${publicBooks().slice(0,5).map(b=>'<a href="'+url('book',{id:b.id})+'">'+artwork(b)+'</a>').join('')}</div>
+      ${btn('books','Все книги →')}
+    </section>`;
 }
+
 function allBooks(){
   view('Все книги','<input type="search" id="search" aria-label="Поиск по названию" placeholder="Найти книгу"><div class="library-grid" id="list"></div>');
   const filter=()=>{
     const str=$('#search').value.toLowerCase().trim();
     $('#list').innerHTML=publicBooks().filter(b=>b.title.toLowerCase().includes(str)).map(b=>
-      `<a class="tile" href="${url('book',{id:b.id})}">${artwork(b)}<strong>${text(b.title)}</strong></a>`).join('')||'<p>Книг по запросу нет.</p>';
+      `<a class="tile" aria-label="${text(b.title+(unfinished(b)?' — в процессе':''))}" href="${url('book',{id:b.id})}">${artwork(b)}<strong class="silver">${text(b.title)}</strong></a>`).join('')||'<p>Книг по запросу нет.</p>';
   };
   $('#search').addEventListener('input',filter);filter();
 }
@@ -164,7 +183,7 @@ function bookPage(){
     <article class="feature">
       <div class="cover">${artwork(book)}</div>
       <div class="summary">
-        <h1>${text(book.title)}</h1>
+        <h1 class="silver">${text(book.title)}</h1>
         ${a('author','Наталья Маменишкис',{},'byline')}
         ${info?'<p class="genre">'+text(info)+'</p>':''}
         <div class="engraving" aria-hidden="true"></div>
@@ -254,7 +273,7 @@ function savePosition(){
   $('#percentage').textContent=Math.round(ratio*100)+'%';
   root.querySelector('[data-do="prev-screen"]').disabled=!n&&paper.scrollTop<=1;
   root.querySelector('[data-do="next-screen"]').disabled=ratio>=.999&&n+1>=activeChapter.limit;
-  put(progress(id),{chapter:n,ratio,top:paper.scrollTop});
+  put(progress(id),{chapter:n,ratio,top:paper.scrollTop,time:Date.now()});
 }
 function turn(step){
   if(!activeChapter)return;
@@ -299,10 +318,10 @@ function loginPage(){
   const caption=create?'Регистрация':reset?'Восстановление пароля':confirm?'Подтверждение почты':'Вход';
   const demoNotice=demo?note('Демо без сбора паролей. Для проверки можно войти как читатель.'):'';
   const button=demo?(reset?'Вернуться ко входу':'Войти как читатель'):confirm?'Подтвердить адрес':create?'Зарегистрироваться':reset?(token?'Сменить пароль':'Получить ссылку'):'Войти';
-  view(caption,`${query.has('changed')?note('Пароль изменён. Войдите с новым паролем.'):''}${demoNotice}<form data-kind="auth">
+  portal(caption,`${query.has('changed')?note('Пароль изменён. Войдите с новым паролем.'):''}${demoNotice}<form data-kind="auth">
     ${demo||confirm?'':reset?(token?pass:addr):addr+pass+check}${submit(button)}
-    </form><div class="controls">${!create?a('register','Регистрация',next):''}
-    ${page!=='login'?a('login','Войти',next):a('recover','Забыли пароль?',next)}</div>`,'menu','Меню');
+    </form><div class="gate-links">${!create?a('register','Регистрация',next):''}
+    ${page!=='login'?a('login','Войти',next):a('recover','Забыли пароль?',next)}</div>`);
 }
 function passwordForm(){
   return `<form data-kind="password">
@@ -316,16 +335,65 @@ function account(){
   if(!state.user){
     const choices=demo
       ?ctl('demo-reader','Войти как читатель','action')+ctl('demo-author','Войти как автор','action')
-      :btn('login','Войти')+btn('register','Регистрация');
-    return view('Личный кабинет','<div class="controls">'+choices+'</div>'+(demo?note('Демонстрационный вход'):''));
+      :btn('login','Войти')+btn('register','Создать аккаунт');
+    portal('Личный кабинет',`<p>${demo?'Выберите роль для знакомства с сайтом.':'Войдите, чтобы открыть свою библиотеку и продолжить чтение.'}</p>
+      <div class="portal-actions">${choices}</div>${demo?'':a('recover','Забыли пароль?')}`);
+    return;
   }
-  view('Личный кабинет',`<p>${text(state.user)}</p><div class="controls">${btn('library','Моя библиотека')}
-    ${state.admin?btn('admin','Управление книгами')+btn('orders','Заказы'):''}</div><h2>Настройки</h2>
+  const last=publicBooks().filter(b=>b.titles.length&&saved(b.id).chapter!=null)
+    .sort((a,b)=>(saved(b.id).time||0)-(saved(a.id).time||0))[0];
+  const mark=last&&saved(last.id);
+  const access=last&&((state.admin&&!demo)||state.orders.some(o=>o.book===last.id&&o.status==='paid'));
+  const resume=last&&mark.chapter<(access?last.titles.length:1);
+  const feature=resume?`<a class="reading-now" href="${url('read',{id:last.id})}">
+    ${artwork(last)}<span class="resume-copy"><strong class="silver">${text(last.title)}</strong>
+    <span>${text(last.titles[mark.chapter])}</span>
+    <progress max="100" value="${Math.round((mark.ratio||0)*100)}" aria-label="Прогресс чтения"></progress>
+    <span>Продолжить чтение →</span></span></a>`:journal();
+  const links=(state.admin?deskLink('admin','Мои произведения','edit')+deskLink('orders','Заказы','receipt'):'')+
+      deskLink('library','Моя библиотека','books')+deskLink('settings','Мои настройки','settings');
+  document.title='Личный кабинет — Вселенная фэнтези';
+  root.className='inner desk';
+  root.innerHTML=`${a('index','← На главную',{},'back')}
+    <section class="study">
+      <div class="study-art">${feature}${!resume?btn('books','Выбрать книгу'):''}</div>
+      <div class="study-list"><h1 class="silver">${text(state.name||'Личный кабинет')}</h1>
+      <div class="engraving" aria-hidden="true"></div>
+      <nav aria-label="Личный кабинет">${links}</nav>
+      ${ctl('logout','Выйти','action')}</div>
+    </section>`;
+}
+function journal(){
+  return `<img class="journal" alt="" src="${img('journal')}">`;
+}
+function portal(title,body){
+  document.title=title+' — Вселенная фэнтези';
+  root.className='inner gate';
+  root.innerHTML=a('index','← На главную',{},'back')+`<div class="study">
+    <div class="study-art">${journal()}</div>
+    <section class="gate-form"><h1 class="silver">${text(title)}</h1>
+      <div class="engraving" aria-hidden="true"></div>${body}</section></div>`;
+}
+function deskLink(dest,label,icon){
+  const paths={
+    edit:'M5 19l4-1L21 6l-3-3L6 15z M14 7l3 3 M4 21h16',
+    books:'M3 4h4v16H3z M9 4h4v16H9z M15 5l4-1 3 15-4 1z M3 8h4 M9 16h4',
+    settings:'M3 6h7 M14 6h7 M3 12h2 M9 12h12 M3 18h11 M18 18h3 M10 6a2 2 0 1 0 4 0a2 2 0 1 0-4 0 M5 12a2 2 0 1 0 4 0a2 2 0 1 0-4 0 M14 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0',
+    receipt:'M5 3l2 1 2-1 3 1 3-1 2 1 2-1v18l-3-1-4 1-4-1-3 1z M9 8h6 M9 12h6 M9 16h3'
+  };
+  return `<a href="${url(dest)}"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[icon]}"/></svg>${label}<span aria-hidden="true">→</span></a>`;
+}
+function settings(){
+  if(!state.user)return go('account');
+  view('Мои настройки',`<div class="preference-columns"><section><h2>Профиль и чтение</h2>
+    <p>${text(state.user)}</p>
     <form data-kind="profile"><label>Имя<input name="name" maxlength="80" required value="${text(state.name||'')}"></label>
     <label>Тема чтения<select name="theme"><option value="light">Светлая</option><option value="dark" ${get('light',true)?'':'selected'}>Тёмная</option></select></label>
     <label>Размер шрифта<input type="number" name="size" min="16" max="34" value="${Number(get('font',23))}"></label>
-    ${submit('Сохранить настройки')}</form>${demo?'':'<h2>Пароль</h2>'+passwordForm()}<div class="controls">${ctl('logout','Выйти')}</div>`,'menu','Меню');
+    ${submit('Сохранить настройки')}</form></section>
+    ${demo?'':'<section><h2>Пароль</h2>'+passwordForm()+'</section>'}</div>`,'account','Личный кабинет');
 }
+
 function library(){
   if(!state.user)return view('Моя библиотека',btn('login','Войти в библиотеку',{to:'library'}),'menu','Меню');
   const list=state.orders.map(o=>{
@@ -333,7 +401,7 @@ function library(){
     if(!b)return '';
     const ok=o.status==='paid';
     const target=ok?'read':o.status==='pending'?'payment':'result';
-    return '<a class="entry" href="'+url(target,{id:b.id})+'">'+artwork(b)+'<span>'+text(b.title)+'</span>'+
+    return '<a class="entry" href="'+url(target,{id:b.id})+'">'+artwork(b)+'<span class="silver">'+text(b.title)+'</span>'+
       (ok?(saved(b.id).chapter!=null?'Продолжить':'Читать'):statusName(o.status))+'</a>';
   }).join('');
   view('Моя библиотека',(list||'<p>У вас пока нет приобретённых книг.</p>')+
@@ -372,7 +440,7 @@ function legalPage(){
     (demo?'<p>В демоверсии заказы, имя и настройки сохраняются только в вашем браузере. Данные банковских карт не запрашиваются.</p>':''),
     'menu','Меню');
 }
-const pages={index:home,menu:menuPage,books:allBooks,author:authorPage,book:bookPage,contents,read:reader,library,account,
+const pages={index:home,menu:menuPage,books:allBooks,author:authorPage,book:bookPage,contents,read:reader,library,account,settings,
   login:loginPage,register:loginPage,recover:loginPage,verify:loginPage,checkout,payment,result,
   privacy:legalPage,terms:legalPage,consent:legalPage,admin:adminPage,edit:editPage,orders:ordersPage,
   delete:deletePage,review:reviewPage};
@@ -414,7 +482,7 @@ async function formAction(form){
       return go('login',{changed:1});
     case 'profile':
       if(!demo)await api('profile',{name:data.name});
-      put('name',data.name);put('font',Number(data.size));put('light',data.theme==='light');
+      put(state.admin?'author-name':'name',data.name);put('font',Number(data.size));put('light',data.theme==='light');
       if(!$('#success'))form.insertAdjacentHTML('beforeend','<p id="success" role="status">Настройки сохранены</p>');
       return;
     case 'order':

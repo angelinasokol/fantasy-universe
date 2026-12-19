@@ -1,205 +1,62 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ru">
-
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-    <title>Вселенная фэнтези — Наталья Маменишкис</title>
-
-    <link rel="stylesheet" href="css/base.css">
-    <link rel="stylesheet" href="css/home.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#041224">
+  <meta name="description" content="Вселенная фэнтези Натальи Маменишкис. Книги, знакомство с автором и чтение по главам.">
+  <title>Вселенная фэнтези — Наталья Маменишкис</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/home.css">
+  <script defer src="js/catalog.js"></script>
+  <script defer src="js/main.js"></script>
 </head>
-
 <body>
-
-    <main class="page">
-
-        <!-- ПРИВЕТСТВЕННЫЙ ЭКРАН -->
-
-        <section class="hero" id="home"
-                 aria-label="Вселенная фэнтези Натальи Маменишкис">
-
-            <!-- Меню -->
-
-            <div class="menu">
-
-                <button class="menu-button"
-                        id="menuButton"
-                        type="button"
-                        aria-label="Открыть меню"
-                        aria-expanded="false"
-                        aria-controls="menuPanel">
-
-                    <img
-                        src="assets/images/decorations/menu-button.webp"
-                        alt=""
-                    >
-
-                </button>
-
-                <nav class="menu-panel" id="menuPanel" hidden>
-
-                    <a href="#home">Главная</a>
-                    <a href="#catalog">Мои книги</a>
-                    <a href="https://vk.ru/id288601872"
-                       target="_blank"
-                       rel="noopener noreferrer">
-                        Об авторе
-                    </a>
-
-                    <button type="button" disabled>
-                        Личный кабинет
-                    </button>
-
-                </nav>
-
-            </div>
-
-            <!-- Приветствие -->
-
-            <div class="hero-content">
-
-                <div class="author-photo">
-
-                    <img
-                        src="assets/images/author/portrait.webp"
-                        alt="Наталья Маменишкис"
-                    >
-
-                </div>
-
-                <div class="welcome">
-
-                    <h1>
-                        Добро пожаловать<br>
-                        в мою Вселенную!
-                    </h1>
-
-                    <p>
-                        Я приглашаю вас в мир моих историй —
-                        туда, где реальность встречается с магией,
-                        где герои проходят через испытания,
-                        а каждая книга открывает новый мир.
-                    </p>
-
-                    <a href="#catalog" class="catalog-link">
-                        К моим книгам ↓
-                    </a>
-
-                </div>
-
-            </div>
-
-        </section>
-
-
-        <!-- КАТАЛОГ КНИГ -->
-
-        <section class="catalog" id="catalog">
-
-            <h2>Мои книги</h2>
-
-            <div class="books-grid">
-
-                <button class="book" type="button"
-                        data-book="meteorite"
-                        aria-label="Метеорит">
-
-                    <img
-                        src="assets/images/covers/meteorite.png"
-                        alt="Метеорит"
-                        loading="lazy"
-                    >
-
-                </button>
-
-                <button class="book" type="button"
-                        data-book="sandcastle"
-                        aria-label="Замок из песка">
-
-                    <img
-                        src="assets/images/covers/sandcastle.png"
-                        alt="Замок из песка"
-                        loading="lazy"
-                    >
-
-                </button>
-
-                <button class="book" type="button"
-                        data-book="truth-or-dare"
-                        aria-label="Правда или действие">
-
-                    <img
-                        src="assets/images/covers/truth-or-dare.png"
-                        alt="Правда или действие"
-                        loading="lazy"
-                    >
-
-                </button>
-
-                <button class="book" type="button"
-                        data-book="magic-minute"
-                        aria-label="Моя волшебная минута">
-
-                    <img
-                        src="assets/images/covers/magic-minute.png"
-                        alt="Моя волшебная минута"
-                        loading="lazy"
-                    >
-
-                </button>
-
-                <button class="book" type="button"
-                        data-book="not-last"
-                        aria-label="(Не) последний">
-
-                    <img
-                        src="assets/images/covers/not-last.png"
-                        alt="(Не) последний"
-                        loading="lazy"
-                    >
-
-                </button>
-
-            </div>
-
-        </section>
-
-
-        <!-- ПОДВАЛ -->
-
-        <footer class="footer">
-
-            <img
-                class="footer-ornament"
-                src="assets/images/decorations/footer-ornament.webp"
-                alt=""
-                loading="lazy"
-            >
-
-            <div class="footer-content">
-
-                <span>© Наталья Маменишкис, 2026</span>
-
-                <a href="https://vk.ru/id288601872"
-                   target="_blank"
-                   rel="noopener noreferrer">
-                    Контакты
-                </a>
-
-                <span>Политика конфиденциальности</span>
-
-                <span>Оферта</span>
-
-            </div>
-
-        </footer>
-
-    </main>
-
-    <script src="js/main.js" defer></script>
-
+  <main id="home" class="page">
+    <div class="frame" aria-hidden="true"></div>
+    <button class="menu-button" aria-label="Открыть меню" aria-haspopup="dialog" aria-controls="menu" data-action="menu">
+      <img src="assets/web/menu.webp" width="52" height="52" alt="">
+    </button>
+    <section class="hero" aria-labelledby="welcome">
+      <div class="portrait">
+        <img src="assets/web/portrait.webp" alt="Наталья Маменишкис" width="660" height="890">
+        <i aria-hidden="true"></i>
+      </div>
+      <div class="welcome">
+        <h1 id="welcome">Добро пожаловать<br><em>в мою Вселенную!</em></h1>
+        <p>Меня зовут Наталья Маменишкис. Я пишу о любви, магии и людях, чью жизнь меняет одно невероятное событие.</p>
+        <button class="action" data-action="author">Об авторе</button>
+      </div>
+    </section>
+    <section id="catalog" aria-labelledby="booksTitle">
+      <h2 class="section-title" id="booksTitle"><i></i>Мои книги<i></i></h2>
+      <div id="rows"></div>
+    </section>
+    <footer>
+      <span>© 2026 Наталья Маменишкис</span>
+      <button data-action="library">Моя библиотека</button>
+      <a href="https://vk.ru/club244021518" target="_blank" rel="noopener noreferrer">Сообщество ВКонтакте</a>
+    </footer>
+  </main>
+  <dialog id="menu" aria-labelledby="menuTitle" class="drawer">
+    <button class="close" aria-label="Закрыть меню" data-action="close" autofocus>×</button>
+    <h2 id="menuTitle">Меню</h2>
+    <nav>
+      <a href="#home" data-action="close">Главная</a>
+      <button data-action="author">Об авторе</button>
+      <a href="#catalog" data-action="close">Мои книги</a>
+      <button data-action="library">Моя библиотека</button>
+      <button data-action="admin" id="manage" hidden>Кабинет автора</button>
+    </nav>
+    <button class="action" id="session" hidden></button>
+    <p class="note" id="mode"></p>
+  </dialog>
+  <dialog id="panel" aria-labelledby="panelTitle">
+    <button class="close" aria-label="Закрыть" data-action="close" autofocus>×</button>
+    <div id="content"></div>
+    <p role="alert" id="error"></p>
+  </dialog>
+  <noscript>Для просмотра каталога включите JavaScript в браузере.</noscript>
 </body>
-
 </html>

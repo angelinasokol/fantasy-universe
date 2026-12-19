@@ -3,6 +3,7 @@
 const $ = selector => document.querySelector(selector);
 const root = $('#content');
 const demo = !$('meta[name=store-api]');
+const preview=!!window.privatePreview;
 const inline = !!$('meta[name=portable]');
 const text = value => String(value ?? '').replace(/[&<>"']/g, c =>
   ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'})[c]);
@@ -28,7 +29,12 @@ const note=s=>'<p class="note">'+text(s)+'</p>';
 const submit=s=>'<button class="action" type="submit">'+text(s)+'</button>';
 const ctl=(name,label,style='link')=>`<button type="button" class="${style}" data-do="${name}">${text(label)}</button>`;
 const money=price=>Number(price).toLocaleString('ru-RU')+' ₽';
-const artwork=b=>`<img src="${text(b.cover||img(b.id))}" alt="${text(b.title)}" loading="lazy">`;
+const unfinished=b=>b.status==='В процессе';
+function artwork(b){
+  const frame=unfinished(b);
+  const alt=b.title+(frame?' — книга ещё пишется':'');
+  return `<span class="jacket${frame?' emerald':''}"><img src="${text(b.cover||img(b.id))}" alt="${text(alt)}" loading="lazy"></span>`;
+}
 const links='<a class="link" href="https://vk.ru/id288601872">Личная страница ВКонтакте</a><a class="link" href="https://vk.ru/club244021518">Сообщество ВКонтакте</a>';
 const progress=id=>'reading:'+(state.user||'guest')+':'+id;
 const saved=id=>get(progress(id),{});
@@ -48,15 +54,16 @@ async function api(path, body) {
 }
 function demoBooks() {
   const edits=get('drafts',{});
-  const originals=catalog.map((b,i)=>({...b,age:b.age||'',price:199,free:1,position:i+1,
-    status:i===4?'В процессе':'Завершена',published:true,chapters:sample,sample:true}));
+  const originals=(window.privatePreview||catalog).map((b,i)=>({...b,age:b.age||'',price:199,free:1,position:i+1,
+    status:i===4?'В процессе':'Завершена',published:true,chapters:b.chapters??(i===4?[]:sample),sample:!b.chapters}));
   return [...originals.filter(b=>!Object.hasOwn(edits,b.id)),...Object.values(edits)].filter(b=>!b.deleted);
 }
 async function loadState(){
   if(demo){
-    state={user:get('user'),admin:true,orders:get('orders',[]),name:get('name','Читатель')};
-    books=demoBooks().map(b=>({...b,titles:b.chapters.filter(c=>!c.draft).map(c=>c.title),
-      available:b.published&&b.chapters.filter(c=>!c.draft).length>b.free}));
+    const user=get('user'),admin=user==='Автор · демонстрация';
+    state={user,admin,orders:user?get('orders',[]):[],name:get('name',admin?'Наталья':'Читатель')};
+    books=demoBooks().map(b=>({...b,free:1,titles:b.chapters.filter(c=>!c.draft).map(c=>c.title),
+      available:b.published&&!unfinished(b)&&(preview||b.chapters.filter(c=>!c.draft).length>1)}));
   }else{
     state=await api('state');
     books=Object.entries(state.books).map(([id,b])=>({...catalog.find(x=>x.id===id),...b,id}));
@@ -77,9 +84,10 @@ new ResizeObserver(layout).observe($('.frame'));
 const nav=(p,t)=>a(p,t,{},'nav-item');
 function chrome(){
   $('.page').className='page'+(page==='read'?' reading'+(get('light',true)?' light':''):'');
+  $('.page').dataset.page=page;
   $('#navigation').innerHTML=`<a class="brand" href="${url('index')}" aria-label="Вселенная фэнтези Натальи Маменишкис. Главная"></a>
-    <a class="menu-button" href="${url(page==='menu'?'index':'menu')}">
-    <img src="${img('menu')}" alt=""><span>${page==='menu'?'Главная':'Меню'}</span></a>`;
+    ${page==='menu'?'':`<a class="menu-button" href="${url('menu')}">
+    <img src="${img('menu')}" alt=""><span>Меню</span></a>`}`;
   $('#footer').innerHTML=nav('author','Об авторе')+nav('books','Все книги')+nav('account','Личный кабинет')+
     nav('terms','Оферта')+nav('privacy','Конфиденциальность')+nav('consent','Согласие')+
     '<small>© 2026 Наталья Маменишкис</small>';
@@ -119,11 +127,10 @@ function home(){
   shelves();
 }
 function menuPage(){
-  view('Меню','<nav class="navigation">'+nav('index','Главная')+nav('books','Все книги')+
-    nav('author','Об авторе')+nav('library','Моя библиотека')+nav('account','Личный кабинет')+
-    (!state.user ? nav('login','Войти')+nav('register','Регистрация'):'')+
-    (state.admin ? nav('admin',demo?'Кабинет автора · демо':'Кабинет автора'):'')+
-    '</nav>'+(demo?note('Демонстрационная версия. Покупки тестовые, деньги не списываются.'):''));
+  view('Меню','<nav class="navigation" aria-label="Разделы сайта">'+
+    btn('index','Главная')+btn('books','Все книги')+btn('author','Об авторе')+btn('account','Личный кабинет')+
+    '</nav>',null);
+  root.classList.add('menu-screen');
 }
 function authorPage(){
   view('Об авторе',`<article class="details"><img src="${img('author')}" alt="Наталья Маменишкис">
@@ -133,76 +140,151 @@ function authorPage(){
   <div class="controls">${links}</div><div class="controls">${btn('books','Все книги')}</div></div></article>`);
 }
 function allBooks(){
-  view('Все книги','<label>Поиск по названию<input type="search" id="search" placeholder="Например, Метеорит"></label><div class="library-grid" id="list"></div>');
+  view('Все книги','<input type="search" id="search" aria-label="Поиск по названию" placeholder="Найти книгу"><div class="library-grid" id="list"></div>');
   const filter=()=>{
     const str=$('#search').value.toLowerCase().trim();
     $('#list').innerHTML=publicBooks().filter(b=>b.title.toLowerCase().includes(str)).map(b=>
-      `<a class="tile" href="${url('book',{id:b.id})}">${artwork(b)}<strong>${text(b.title)}</strong><small>${text([b.status,b.age].filter(Boolean).join(' · '))}</small></a>`).join('')||'<p>Книг по запросу нет.</p>';
+      `<a class="tile" href="${url('book',{id:b.id})}">${artwork(b)}<strong>${text(b.title)}</strong></a>`).join('')||'<p>Книг по запросу нет.</p>';
   };
   $('#search').addEventListener('input',filter);filter();
 }
 const paid=()=>order?.status==='paid';
 function buy(){
-  if(paid()) return '';
+  if(readable()) return '';
   if(order?.status==='pending')return btn('payment','Перейти к оплате',{id});
-  return book.available?btn('checkout','Купить электронную книгу · '+money(book.price),{id}):'';
+  return book.available?btn('checkout','Купить за '+money(book.price),{id}):'';
 }
 function bookPage(){
-  const first=book.titles.length && (paid()||book.free);
-  const label=paid()?(saved(id).chapter!=null?'Продолжить чтение':'Читать книгу'):'Читать бесплатный фрагмент';
-  const info=[book.genre,book.age,book.status,book.price&&!book.available&&!paid()?money(book.price):null].filter(Boolean).join(' · ');
-  view(book.title,`<article class="details">${artwork(book)}<div>
-    ${a('author','Наталья Маменишкис')}<p class="meta">${text(info)}</p>
-    <p>${text(book.intro||'Аннотация готовится к публикации.')}</p>
-    ${demo?note('Демо. Цена и статус для примера.'+(book.sample?' В читалке показан тестовый текст.':'')):''}
-    ${!first&&!book.available?note('Главы готовятся к публикации.'):''}
-    <div class="controls">${first?btn('read',label,{id}):''}${buy()}</div>
-    ${first?'<div class="controls">'+a('contents','Оглавление',{id})+'</div>':''}
-    </div></article>`,'books','Все книги');
+  const hasText=book.titles.length>0;
+  const label=readable()?(saved(id).chapter!=null?'Продолжить чтение':'Читать книгу'):'Читать 1-ю главу бесплатно';
+  const info=[book.genre,book.age].filter(Boolean).join(' · ');
+  document.title=book.title+' — Наталья Маменишкис';
+  root.className='inner showcase';
+  root.innerHTML=a('books','← Все книги',{},'back')+`
+    <article class="feature">
+      <div class="cover">${artwork(book)}</div>
+      <div class="summary">
+        <h1>${text(book.title)}</h1>
+        ${a('author','Наталья Маменишкис',{},'byline')}
+        ${info?'<p class="genre">'+text(info)+'</p>':''}
+        <div class="engraving" aria-hidden="true"></div>
+        ${book.intro?'<p class="synopsis">'+text(book.intro)+'</p>':''}
+        <div class="purchase">
+          ${hasText?btn('read',label,readable()?{id}:{id,n:0}):''}
+          ${buy()}
+          ${readable()&&hasText?btn('contents','Оглавление',{id}):''}
+        </div>
+      </div>
+    </article>`;
 }
+let activeChapter=null;
+const readable=()=>paid()||(!demo&&state.admin);
+const titleAt=i=>book.titles[i]||'';
 function contents(){
-  const list=book.titles.map((title,i)=>paid()||i<book.free ?
-    a('read',(i+1)+'. '+title,{id,n:i},'entry'):'<p class="entry">'+(i+1)+'. '+text(title)+' · После покупки</p>').join('');
+  const list=book.titles.map((title,i)=>{
+    const label=titleAt(i);
+    if(readable()||i===0)return a('read',label,{id,n:i},'entry');
+    if(unfinished(book))return '';
+    return book.available?a('checkout',label+' · Купить',{id},'entry'):'<p class="entry">'+text(label)+'</p>';
+  }).join('');
   view('Оглавление',a('book',book.title,{id})+list+'<div class="controls">'+buy()+'</div>','books','Все книги');
 }
 function format(body,photos=[]){
   let out=text(body).replace(/\*\*([^*\n]+)\*\*/g,'<strong>$1</strong>').replace(/\*([^*\n]+)\*/g,'<em>$1</em>');
   return out.replace(/\[иллюстрация (\d+)\]/g,(_,n)=>photos[n-1]?'<img alt="Иллюстрация '+n+'" src="'+text(photos[n-1])+'">':'');
 }
-let activeChapter=null;
 async function reader(){
-  const limit=paid()?book.titles.length:Math.min(book.free,book.titles.length);
+  const limit=readable()?book.titles.length:Math.min(1,book.titles.length);
   const n=Number(query.get('n')??Math.min(saved(id).chapter||0,limit-1));
   if(!Number.isInteger(n)||n<0||n>=limit)return go('book',{id});
-  const ticket=version;
+  const ticket=version, old=saved(id);
   const ch=demo?book.chapters.filter(c=>!c.draft)[n]:await api('chapter?book='+encodeURIComponent(id)+'&index='+n);
   if(version!==ticket)return;
-  document.title=book.titles[n]+' — '+book.title;
+  document.title=titleAt(n)+' — '+book.title;
   const last=n+1===limit;
-  root.className='inner';
-  root.innerHTML=`<div class="tools">${a('book','← '+book.title,{id})}${a('contents','Оглавление',{id})}
-    ${a('account','Личный кабинет')}${ctl('theme',get('light',true)?'Тёмная тема':'Светлая тема')}
-    ${ctl('smaller','А−')}${ctl('larger','А+')}</div>
-    ${demo&&book.sample?note('Образец вёрстки. Текст не из произведения автора.'):''}
-    <h1>${text(book.titles[n])}</h1><article class="prose">${format(ch.body??ch.text,ch.photos)}</article>
-    ${last?'<h2>'+(limit<book.titles.length?'Конец бесплатного фрагмента':'Конец книги')+'</h2>':''}
-    <div class="controls">${n?a('read','← Предыдущая глава',{id,n:n-1}):a('book','К книге',{id})}
-    ${!last?btn('read','Следующая глава',{id,n:n+1}):buy()||btn('books','Все книги')}</div>`;
+  root.className='reader-app';
+  root.innerHTML=`
+    <nav class="reader-head" aria-label="Навигация по книге">
+      ${a('book','← К книге',{id},'action')}
+      <strong>${text(book.title)}</strong>
+      ${btn('contents','Оглавление',{id})}
+      ${btn('account','Кабинет')}
+    </nav>
+    <div class="paper" tabindex="0" aria-label="Текст книги">
+      <article class="leaf">
+        <h1>${text(titleAt(n))}</h1>
+        ${demo&&book.sample?note('Демонстрационный текст для проверки читалки.'):''}
+        <div class="prose">${format(ch.body??ch.text,ch.photos)}</div>
+        ${last?'<h2>'+(!readable()?'Конец бесплатного фрагмента':'Конец книги')+'</h2>':''}
+        <div class="controls">${n?btn('read','← Предыдущая глава',{id,n:n-1}):btn('book','К книге',{id})}
+        ${!last?btn('read','Следующая глава →',{id,n:n+1}):(!readable()&&buy())||btn('books','Все книги')}</div>
+      </article>
+    </div>
+    <div class="reader-dock">
+      <div class="r-progress"><span>${n+1} / ${book.titles.length}</span><input id="seek" type="range" min="0" max="1000" value="0" aria-label="Позиция в главе"><output id="percentage">0%</output></div>
+      <div class="r-tools">
+        ${ctl('prev-screen','←','action')}${ctl('smaller','А−','action')}${ctl('larger','А+','action')}
+        ${ctl('theme',get('light',true)?'Тёмная':'Светлая','action')}
+        ${ctl('focus','На весь экран','action')}${ctl('next-screen','→','action')}
+      </div>
+    </div>`;
+  const paper=$('.paper');
+  const label=(k,v)=>root.querySelector('[data-do="'+k+'"]').setAttribute('aria-label',v);
+  label('prev-screen','Листать назад');label('next-screen','Листать вперёд');
+  label('smaller','Уменьшить шрифт');label('larger','Увеличить шрифт');
   setSize(0);
-  const y=saved(id).chapter===n?saved(id).top:0;
-  activeChapter={id,n};
   await document.fonts.ready;
-  if(ticket===version){window.scrollTo(0,y||0);savePosition();}
+  await Promise.all([...paper.querySelectorAll('img')].map(im=>im.decode().catch(()=>{})));
+  if(ticket!==version)return;
+  activeChapter={id,n,limit,paper};
+  if(old.chapter===n)paper.scrollTop=old.ratio!=null?old.ratio*distance():old.top||0;
+  paper.addEventListener('scroll',savePosition,{passive:true});
+  $('#seek').oninput=e=>{paper.scrollTop=Number(e.target.value)*distance()/1000;savePosition()};
+  savePosition();
+}
+function distance(){
+  const p=activeChapter.paper;
+  return Math.max(0,p.scrollHeight-p.clientHeight);
 }
 function savePosition(){
-  if(activeChapter)put(progress(activeChapter.id),{chapter:activeChapter.n,top:scrollY});
+  if(!activeChapter)return;
+  const {id,n,paper}=activeChapter;
+  const ratio=distance()?Math.min(1,Math.max(0,paper.scrollTop/distance())):1;
+  $('#seek').value=Math.round(ratio*1000);
+  $('#percentage').textContent=Math.round(ratio*100)+'%';
+  root.querySelector('[data-do="prev-screen"]').disabled=!n&&paper.scrollTop<=1;
+  root.querySelector('[data-do="next-screen"]').disabled=ratio>=.999&&n+1>=activeChapter.limit;
+  put(progress(id),{chapter:n,ratio,top:paper.scrollTop});
 }
-addEventListener('scroll',savePosition,{passive:true});
+function turn(step){
+  if(!activeChapter)return;
+  const {paper,n,limit}=activeChapter;
+  if(step>0&&paper.scrollTop>=distance()-1&&n+1<limit)return go('read',{id,n:n+1});
+  if(step<0&&paper.scrollTop<=1&&n>0)return go('read',{id,n:n-1});
+  paper.scrollBy({top:step*(paper.clientHeight-42),behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+}
+function focusReader(on){
+  root.classList.toggle('focused',on);
+  const button=root.querySelector('[data-do="focus"]');
+  if(button)button.textContent=on?'Свернуть':'На весь экран';
+}
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&activeChapter)focusReader(false)});
+addEventListener('keydown',e=>{
+  if(!activeChapter||e.target.matches('input,textarea,select')||e.ctrlKey||e.altKey||e.metaKey)return;
+  if(e.key==='Escape')focusReader(false);
+  if(['ArrowRight','PageDown','ArrowLeft','PageUp'].includes(e.key)){
+    e.preventDefault();turn(['ArrowRight','PageDown'].includes(e.key)?1:-1);
+  }
+});
 addEventListener('pagehide',savePosition);
+addEventListener('resize',()=>{if(activeChapter)savePosition()});
 function setSize(delta){
-  const n=Math.max(16,Math.min(32,Number(get('font',21))+delta));
+  const n=Math.max(16,Math.min(34,Number(get('font',23))+delta));
+  const progressBefore=activeChapter?activeChapter.paper.scrollTop/(distance()||1):0;
   put('font',n);root.style.setProperty('--size',n+'px');
+  if(activeChapter){activeChapter.paper.scrollTop=progressBefore*distance();savePosition();}
 }
+
 function destination(){
   if(id && book)return go('checkout',{id});
   return go(query.get('to')==='library'?'library':'account');
@@ -217,19 +299,32 @@ function loginPage(){
   const caption=create?'Регистрация':reset?'Восстановление пароля':confirm?'Подтверждение почты':'Вход';
   const demoNotice=demo?note('Демо без сбора паролей. Для проверки можно войти как читатель.'):'';
   const button=demo?(reset?'Вернуться ко входу':'Войти как читатель'):confirm?'Подтвердить адрес':create?'Зарегистрироваться':reset?(token?'Сменить пароль':'Получить ссылку'):'Войти';
-  view(caption,`${demoNotice}<form data-kind="auth">
+  view(caption,`${query.has('changed')?note('Пароль изменён. Войдите с новым паролем.'):''}${demoNotice}<form data-kind="auth">
     ${demo||confirm?'':reset?(token?pass:addr):addr+pass+check}${submit(button)}
     </form><div class="controls">${!create?a('register','Регистрация',next):''}
     ${page!=='login'?a('login','Войти',next):a('recover','Забыли пароль?',next)}</div>`,'menu','Меню');
 }
+function passwordForm(){
+  return `<form data-kind="password">
+    <label>Текущий пароль<input type="password" name="old" autocomplete="current-password" maxlength="128" required></label>
+    <label>Новый пароль от 14 символов<input name="new" type="password" autocomplete="new-password" minlength="14" maxlength="128" required></label>
+    <label>Повторите новый пароль<input type="password" name="again" autocomplete="new-password" required></label>
+    ${submit('Сменить пароль')}</form>`;
+}
 function account(){
-  if(!state.user)return view('Личный кабинет','<div class="controls">'+btn('login','Войти')+a('register','Регистрация')+'</div>','menu','Меню');
+  if(state.temporary)return view('Смените временный пароль',passwordForm()+ctl('logout','Выйти'));
+  if(!state.user){
+    const choices=demo
+      ?ctl('demo-reader','Войти как читатель','action')+ctl('demo-author','Войти как автор','action')
+      :btn('login','Войти')+btn('register','Регистрация');
+    return view('Личный кабинет','<div class="controls">'+choices+'</div>'+(demo?note('Демонстрационный вход'):''));
+  }
   view('Личный кабинет',`<p>${text(state.user)}</p><div class="controls">${btn('library','Моя библиотека')}
-    ${state.admin?a('admin','Кабинет автора'):''}</div><h2>Настройки</h2>
+    ${state.admin?btn('admin','Управление книгами')+btn('orders','Заказы'):''}</div><h2>Настройки</h2>
     <form data-kind="profile"><label>Имя<input name="name" maxlength="80" required value="${text(state.name||'')}"></label>
     <label>Тема чтения<select name="theme"><option value="light">Светлая</option><option value="dark" ${get('light',true)?'':'selected'}>Тёмная</option></select></label>
-    <label>Размер шрифта<input type="number" name="size" min="16" max="32" value="${Number(get('font',21))}"></label>
-    ${submit('Сохранить настройки')}</form><div class="controls">${ctl('logout','Выйти')}</div>`,'menu','Меню');
+    <label>Размер шрифта<input type="number" name="size" min="16" max="34" value="${Number(get('font',23))}"></label>
+    ${submit('Сохранить настройки')}</form>${demo?'':'<h2>Пароль</h2>'+passwordForm()}<div class="controls">${ctl('logout','Выйти')}</div>`,'menu','Меню');
 }
 function library(){
   if(!state.user)return view('Моя библиотека',btn('login','Войти в библиотеку',{to:'library'}),'menu','Меню');
@@ -248,8 +343,9 @@ const statusName=status=>({paid:'Оплата подтверждена',pending:
 function checkout(){
   if(paid()||(!book.available&&order?.status!=='pending'))return bookPage();
   const info='<p>«'+text(book.title)+'» · '+money(book.price)+'</p>';
+  if(preview)return view('Оформление заказа',info+note('В этом файле доступна только первая глава. Приём платежей отключён.')+btn('book','Вернуться к книге',{id}),'books','Все книги');
   const confirm='<form data-kind="order"><label><input type="checkbox" name="accepted" required>Принимаю условия оферты</label>'+a('terms','Прочитать оферту')+submit('Перейти к оплате')+'</form>';
-  view('Оформление заказа',info+note(demo?'Тестовый заказ. Деньги не списываются.':'После подтверждения оплаты книга появится в библиотеке.')+
+  view('Оформление заказа',info+note((demo||state.local)?'Тестовый заказ. Деньги не списываются.':'После подтверждения оплаты книга появится в библиотеке.')+
     (state.user?confirm:'<div class="controls">'+btn('login','Войти и оформить',{id})+a('register','Регистрация',{id})+'</div>')+
     '<div class="controls">'+a('book','Вернуться к книге',{id})+'</div>','books','Все книги');
 }
@@ -289,9 +385,10 @@ async function render(){
     await loadState();
     if(serial!==version)return;
     chrome();window.scrollTo(0,0);
+    if(state.temporary&&page!=='account')return go('account');
     if(!Object.hasOwn(pages,page)||(['book','read','contents','checkout','payment','result'].includes(page)&&(!book||(!book.published&&!paid()))))
       return view('Страница недоступна',btn('books','Все книги'));
-    if(['admin','edit','orders','delete','review'].includes(page)&&!state.admin)return view('Кабинет автора',btn('login','Войти'));
+    if(['admin','edit','orders','delete','review'].includes(page)&&!state.admin)return account();
     await pages[page]();
     layout();
   } catch(e){view('Не удалось открыть страницу',btn('index','На главную'));showError(e);}
@@ -303,7 +400,7 @@ async function auth(data){
   }
   const action=page==='recover'&&query.get('token')?'reset':page;
   const response=await api(action,{...data,token:query.get('token')||''});
-  if(response.sent)return view('Проверьте почту','<p>Если адрес доступен, на него придёт письмо со ссылкой.</p>'+a('login','Вернуться ко входу'));
+  if(response.sent)return view('Проверьте почту',(state.local?'<p>Скопируйте ссылку из окна локального сервера в браузер.</p>':'<p>Если адрес доступен, на него придёт письмо со ссылкой.</p>')+a('login','Вернуться ко входу'));
   if(action==='verify'||action==='reset')return go('login');
   destination();
 }
@@ -311,12 +408,17 @@ async function formAction(form){
   const data=Object.fromEntries(new FormData(form));
   switch(form.dataset.kind){
     case 'auth':return auth(data);
+    case 'password':
+      if(data.new!==data.again)throw Error('Пароли не совпадают.');
+      await api('password',{old:data.old,new:data.new});
+      return go('login',{changed:1});
     case 'profile':
       if(!demo)await api('profile',{name:data.name});
       put('name',data.name);put('font',Number(data.size));put('light',data.theme==='light');
       if(!$('#success'))form.insertAdjacentHTML('beforeend','<p id="success" role="status">Настройки сохранены</p>');
       return;
     case 'order':
+      if(preview||!book?.available||!state.user||paid())return bookPage();
       if(demo)put('orders',[{book:id,price:book.price,status:'pending',id:Date.now().toString().slice(-6)},...state.orders.filter(o=>o.book!==id)]);
       else await api('order',{book:id,price:book.price,accepted:data.accepted==='on'});
       return go('payment',{id});
@@ -326,11 +428,26 @@ async function formAction(form){
 function demoStatus(status){put('orders',state.orders.map(o=>o.book===id?{...o,status}:o));go('result',{id});}
 async function handle(name,el){
   switch(name){
-    case 'pay':if(demo)demoStatus('paid');break;
+    case 'demo-reader':
+    case 'demo-author':
+      if(demo&&page==='account'){
+        put('user',name==='demo-reader'?'Читатель · демонстрация':'Автор · демонстрация');
+        await render();
+      }
+      break;
+    case 'pay':if(demo&&!preview)demoStatus('paid');break;
     case 'fail':if(demo)demoStatus('failed');break;
     case 'logout':if(!demo)await api('logout',{});put('user',null);go('index');break;
     case 'clear':if(demo){put('orders',[]);books.forEach(b=>put(progress(b.id),{}));await render();}break;
-    case 'theme': put('light',!get('light',true));$('.page').classList.toggle('light',get('light'));el.textContent=get('light')?'Тёмная тема':'Светлая тема';break;
+    case 'prev-screen':turn(-1);break;
+    case 'next-screen':turn(1);break;
+    case 'focus':{
+      const on=!root.classList.contains('focused');
+      if(on&&document.fullscreenEnabled){try{await document.documentElement.requestFullscreen()}catch{}}
+      if(!on&&document.fullscreenElement)await document.exitFullscreen();
+      focusReader(on);break;
+    }
+    case 'theme': put('light',!get('light',true));$('.page').classList.toggle('light',get('light'));el.textContent=get('light')?'Тёмная':'Светлая';break;
     case 'larger':setSize(2);break;
     case 'smaller':setSize(-2);break;
     default:await adminAction(name,el);
@@ -349,21 +466,36 @@ document.addEventListener('click',async e=>{
   try{await handle(el.dataset.do,el);}catch(error){showError(error);}finally{el.disabled=false;}
 });
 function adminPage(){
-  view('Кабинет автора',(demo?note('Демо. Изменения сохраняются только в вашем браузере.'): '')+
-    '<div class="controls">'+btn('edit','Добавить книгу')+a('orders','Заказы и доступы')+'</div>'+
-    books.map(b=>'<a class="entry" href="'+url('edit',{id:b.id})+'">'+artwork(b)+'<span>'+text(b.title)+'</span>'+(b.published?'На сайте':'Черновик')+' →</a>').join(''),'menu','Меню');
+  const management=books.map(b=>`<article class="manage-book">
+    ${artwork(b)}
+    <div><h2>${text(b.title)}</h2>
+      <p>${b.published?'На сайте':'Черновик'} · Главы — ${b.titles.length}${b.price?' · '+money(b.price):''}</p></div>
+    <div class="controls">${btn('edit','Изменить',{id:b.id})}${b.published?btn('book','Открыть',{id:b.id}):''}</div>
+    </article>`).join('');
+  view('Мои произведения','<div class="controls">'+btn('edit','+ Добавить книгу')+btn('orders','Заказы и доступы')+'</div>'+
+    '<section class="manage-list">'+management+'</section>','account','Личный кабинет');
 }
 const emptyChapter=()=>({title:'',body:'',draft:true,photos:[]});
+let chapterIndex=0;
 function chapterFields(){
-  $('#chapters').innerHTML=editorData.chapters.map((c,i)=>`<fieldset data-no="${i}"><legend>Глава ${i+1}</legend>
+  const rows=editorData.chapters;
+  $('[data-do="chapters-tab"]').textContent='Главы · '+rows.length;
+  chapterIndex=Math.max(0,Math.min(rows.length-1,chapterIndex));
+  const c=rows[chapterIndex],i=chapterIndex;
+  $('#chapters').innerHTML=!c?'<p>Добавьте первую главу.</p>':`
+    <label>Перейти к главе<select id="chapter-picker">${rows.map((r,j)=>'<option value="'+j+'" '+(i===j?'selected':'')+'>'+text((r.title||'Новая глава')+(r.draft?' · черновик':''))+'</option>').join('')}</select></label>
+    <fieldset data-no="${i}"><legend>${i+1} из ${rows.length}</legend>
     <label>Название главы<input class="chapter-title" maxlength="180" value="${text(c.title)}"></label>
     <div class="tools">${ctl('bold','Жирный')}${ctl('italic','Курсив')}${ctl('preview','Предпросмотр')}</div>
-    <label>Текст<textarea class="body" rows="9">${text(c.body)}</textarea></label>
-    <label>Добавить иллюстрацию<input type="file" accept="image/jpeg,image/png,image/webp" data-photo></label>
+    <label class="editor-body">Текст<textarea class="body" rows="13">${text(c.body)}</textarea></label>
+    <article class="prose" hidden></article>
+    <label>Вставить иллюстрацию<input type="file" accept="image/jpeg,image/png,image/webp" data-photo></label>
     <label><input class="draft" type="checkbox" ${c.draft?'checked':''}>Черновик главы</label>
-    <div class="tools">${i?ctl('up','Выше'):''}${i<editorData.chapters.length-1?ctl('down','Ниже'):''}${ctl('remove','Убрать главу')}</div>
-    <article class="prose" hidden></article></fieldset>`).join('');
+    <div class="tools">${i?ctl('up','Выше'):''}${i<rows.length-1?ctl('down','Ниже'):''}${ctl('remove','Убрать главу')}</div>
+    </fieldset>`;
+  if(c)$('#chapter-picker').onchange=e=>{syncChapters();chapterIndex=Number(e.target.value);chapterFields()};
 }
+
 function syncChapters(){
   root.querySelectorAll('[data-no]').forEach(el=>{
     const c=editorData.chapters[Number(el.dataset.no)];
@@ -375,22 +507,33 @@ async function editPage(){
   const raw=id?(demo?book:await api('edit?book='+encodeURIComponent(id))):{};
   if(!raw)throw Error('Книга не найдена.');
   editorData=structuredClone({...book,...raw,chapters:raw.chapters??[]});
-  const b=editorData;
-  view(id?'Редактирование книги':'Новая книга',`<form data-kind="save" class="wide">
+  const b=editorData;chapterIndex=0;
+  view(id?b.title:'Новая книга',`<form data-kind="save" class="wide">
+  <div class="tabs">${ctl('cover-tab','Карточка')}${ctl('chapters-tab','Главы · '+b.chapters.length)}</div>
+  <div id="book-form"><div class="cover-form">
+  <figure id="art">${id?artwork(b):''}</figure><div>
   <label>Название<input name="title" value="${text(b.title)}" maxlength="180" required></label>
   <div class="grid"><label>Жанр<input name="genre" value="${text(b.genre)}" maxlength="90"></label>
   <label>Возрастное ограничение<input name="age" placeholder="Например, 18+" value="${text(b.age)}" maxlength="12"></label>
   <label>Цена в рублях<input type="number" name="price" value="${text(b.price)}" min="1" max="100000" required></label>
-  <label>Бесплатных глав<input type="number" name="free" value="${text(b.free??1)}" required min="0"></label>
+  
   <label>Позиция в каталоге<input name="position" type="number" min="1" max="100000" required value="${text(b.position||books.length+1)}"></label>
   <label>Статус<select name="status"><option>Завершена</option><option ${b.status==='В процессе'?'selected':''}>В процессе</option></select></label></div>
   <label>Обложка · JPEG, PNG или WebP до 2 МБ<input type="file" data-cover accept="image/jpeg,image/png,image/webp"></label>
-  <figure id="art">${id?artwork(b):''}</figure>
+  </div></div>
   <label>Аннотация<textarea name="intro" maxlength="3000" rows="4">${text(b.intro)}</textarea></label>
-  <h2>Главы</h2><div id="chapters"></div>${ctl('add','Добавить главу','action')}
+  </div><div id="chapter-form" hidden><div id="chapters"></div>${ctl('add','+ Добавить главу','action')}</div>
   <label><input type="checkbox" name="published" ${b.published?'checked':''}>Опубликовать книгу</label>
   ${submit('Сохранить книгу')}${id?a('delete','Удалить книгу',{id}):''}</form>`,'admin','Кабинет автора');
   chapterFields();
+  showEditorTab(false);
+  $('form').addEventListener('invalid',()=>showEditorTab(false),true);
+}
+function showEditorTab(chapters){
+  $('#book-form').hidden=chapters;
+  $('#chapter-form').hidden=!chapters;
+  $('[data-do="cover-tab"]').setAttribute('aria-pressed',String(!chapters));
+  $('[data-do="chapters-tab"]').setAttribute('aria-pressed',String(chapters));
 }
 function upload(field){
   return new Promise((resolve,reject)=>{
@@ -421,11 +564,11 @@ async function saveBook(){
   syncChapters();
   const data=Object.fromEntries(new FormData($('form')));
   const b={...data,id:id||'book-'+Date.now(),published:data.published==='on',price:Number(data.price),
-    free:Number(data.free),position:Number(data.position),cover:editorData.cover||'',
+    free:1,position:Number(data.position),cover:editorData.cover||'',
     chapters:editorData.chapters,revision:editorData.revision||0};
   if(!b.title.trim()||(!b.cover&&!catalog.some(x=>x.id===id)))throw Error('Добавьте название и обложку.');
   if(b.chapters.some(c=>!c.draft&&(!c.title||!c.body.trim())))throw Error('Проверьте текст и названия публикуемых глав.');
-  if(b.published && b.chapters.filter(c=>!c.draft).length<b.free)throw Error('Укажите число бесплатных глав в пределах опубликованных.');
+  if(b.published && !unfinished(b) && b.chapters.filter(c=>!c.draft).length<b.free)throw Error('Снимите отметку «Черновик» с первой главы перед публикацией.');
   if(demo){
     if(state.orders.some(o=>o.book===id&&['pending','paid'].includes(o.status)) &&
        (!b.published||b.chapters.filter(c=>!c.draft).length<book.titles.length))
@@ -452,11 +595,14 @@ async function reviewPage(){
   const o=(await getOrders()).find(o=>String(o.id)===query.get('order'));
   if(!o)throw Error('Заказ не найден.');
   view('Заказ №'+o.id,'<p>'+text(o.email||'Тестовый читатель')+' · '+text(books.find(b=>b.id===o.book)?.title)+' · '+money(o.price)+'</p><p>'+statusName(o.status)+'</p>'+
-    (o.status==='pending'?note('Проверьте поступление средств до открытия доступа.')+ctl('approve','Подтвердить оплату','action')+' '+ctl('failed','Отметить отказ'):
+    (o.status==='pending'?note(state.local?'Тестовое подтверждение открывает доступ без оплаты.':'Проверьте поступление средств до открытия доступа.')+ctl('approve','Подтвердить оплату','action')+' '+ctl('failed','Отметить отказ'):
     o.status==='paid'?note('Отметка о возврате закрывает доступ. Перевод средств выполняется отдельно.')+ctl('refunded','Зафиксировать выполненный возврат'):''),
     'orders','Заказы');
 }
+let removed;
 async function adminAction(name,el){
+  if(name==='cover-tab'||name==='chapters-tab')return showEditorTab(name==='chapters-tab');
+  if(name==='undo'){syncChapters();editorData.chapters.splice(removed.i,0,removed.item);chapterIndex=removed.i;el.remove();chapterFields();return;}
   if(name==='delete'){
     if(demo){
       if(state.orders.some(o=>o.book===id))throw Error('У книги есть заказы.');
@@ -472,12 +618,16 @@ async function adminAction(name,el){
   }
   syncChapters();
   const set=el.closest('fieldset'), i=Number(set?.dataset.no), rows=editorData.chapters;
-  if(name==='add')rows.push(emptyChapter());
-  if(name==='remove')rows.splice(i,1);
-  if(name==='up'||name==='down')rows.splice(i+(name==='up'?-1:1),0,rows.splice(i,1)[0]);
+  if(name==='add'){chapterIndex=rows.length;rows.push(emptyChapter());}
+  if(name==='remove'){
+    removed={i,item:rows.splice(i,1)[0]};
+    if(!$('[data-do="undo"]'))$('#chapter-form').insertAdjacentHTML('beforeend',ctl('undo','Вернуть удалённую главу'));
+  }
+  if(name==='up'||name==='down'){chapterIndex=i+(name==='up'?-1:1);rows.splice(chapterIndex,0,rows.splice(i,1)[0]);}
   if(name==='preview'){
     const preview=set.querySelector('article');
     preview.hidden=!preview.hidden;
+    set.querySelector('.editor-body').hidden=!preview.hidden;el.textContent=preview.hidden?'Предпросмотр':'К тексту';
     preview.innerHTML=format(rows[i].body,rows[i].photos);return;
   }
   if(name==='bold'||name==='italic'){

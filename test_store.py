@@ -119,6 +119,25 @@ class StoreTest(unittest.TestCase):
             chapters = db.execute("SELECT chapters FROM books WHERE id='meteorite'").fetchone()[0]
             self.assertEqual(json.loads(chapters)[2]['body'],'Секрет')
 
+    def test_initial_password(self):
+        with server.closing(server.connect()) as db,db:
+            db.execute("UPDATE users SET temporary=1 WHERE admin=1")
+        self.assertTrue(self.author('/api/state')['temporary'])
+        self.author('/api/orders',expected=403)
+        new = secrets.token_urlsafe(24)
+        self.author('/api/password',dict(old=self.password,new=new))
+        self.assertIsNone(self.author('/api/state')['user'])
+        self.author('/api/login',dict(email=server.ADMIN,password=self.password),401)
+        self.author('/api/login',dict(email=server.ADMIN,password=new))
+        self.assertTrue(self.author('/api/state')['admin'])
+
+    def test_single_free_chapter(self):
+        self.author('/api/store-book',dict(self.data,free=99))
+        self.assertEqual(self.guest('/api/state')['books']['meteorite']['free'],1)
+        self.guest(self.url+'0')
+        self.guest(self.url+'1',expected=403)
+        self.author(self.url+'1')
+
     def test_orders(self):
         self.register()
         a,r,g = self.author,self.reader,self.guest

@@ -23,6 +23,7 @@ BOOKS = list(re.findall(r"id: '([a-z-]+)'", (ROOT / 'js/catalog.js').read_text(e
 INSTRUCTIONS = os.environ.get("ORDER_INSTRUCTIONS", "").strip()
 SECURE = os.getenv("SECURE_COOKIE", "1") != "0"
 ADMIN = os.getenv("AUTHOR_EMAIL", "").strip().lower()
+FREE_CHAPTERS = 1
 SESSION = "fantasy_session"
 COOKIE = "; HttpOnly; SameSite=Lax; Path=/" + ("; Secure" if SECURE else "")
 
@@ -70,7 +71,7 @@ def initialize():
         """)
         migrations = {
             'books': {'meta':"TEXT DEFAULT '{}'",'chapters':'TEXT','removed':'INTEGER DEFAULT 0'},
-            'users': {'verified':'INTEGER DEFAULT 0','name':"TEXT DEFAULT ''",'created':'INTEGER'}
+            'users': {'verified':'INTEGER DEFAULT 0','name':"TEXT DEFAULT ''",'created':'INTEGER','temporary':'INTEGER DEFAULT 0'}
         }
         for table, fields in migrations.items():
             present = {row[1] for row in db.execute(f'PRAGMA table_info({table})')}
@@ -172,12 +173,14 @@ def details(row):
     info = json.loads(row['meta'])
     key = row["id"]
     info.setdefault('position', BOOKS.index(key)+1 if key in BOOKS else 100000)
+    if key=='not-last':
+        info.setdefault('status','В процессе')
     if row["intro"] is not None:
         info["intro"] = row["intro"]
     titles = [item["title"] for item in chapters(row)] if row["published"] else []
-    sale = (INSTRUCTIONS and len(titles)>row["free"] and row["price"]
+    sale = (INSTRUCTIONS and len(titles)>FREE_CHAPTERS and row["price"]
             and info.get('status')=='Завершена' and all(len(documents().get(k,'')) for k in ('terms','privacy','consent')))
-    return dict(info, price=row["price"], free=row["free"], titles=titles, available=bool(sale),
+    return dict(info, price=row["price"], free=FREE_CHAPTERS, titles=titles, available=bool(sale),
                 published=bool(row['published']), revision=row['revision'])
 
 
@@ -187,7 +190,7 @@ def store_book(db, data, row, key):
     revision = integer(data.get('revision'))
     if (row and row['revision']!=revision) or (not row and revision):
         raise Invalid('Откройте актуальную версию книги перед сохранением.',409)
-    price, free = integer(data.get('price'),1),integer(data.get('free'))
+    price, free = integer(data.get('price'),1),FREE_CHAPTERS
     meta = dict(title=string(data.get("title"),180,True).strip(), genre=string(data.get("genre",""),90),
                 age=string(data.get("age",""),12),position=integer(data.get("position"),1),
                 status=data.get("status"),cover=photo(data.get('cover')) if data.get('cover') or key not in BOOKS else '')
@@ -206,8 +209,8 @@ def store_book(db, data, row, key):
                           photos=[photo(p) for p in c.get('photos',[])],draft=draft))
     published = data.get('published') is True
     count = sum(not c["draft"] for c in clean)
-    if published and count<free:
-        raise Invalid("Уменьшите число бесплатных глав.")
+    if published and count<free and meta['status']=='Завершена':
+        raise Invalid("Опубликуйте первую главу.")
     if row and db.execute("SELECT id FROM orders WHERE book=? AND status IN ('paid','pending')",(key,)).fetchone():
         if not published or count<len(chapters(row)):
             raise Invalid("Нельзя закрыть доступ к заказанным главам.")
@@ -307,7 +310,10 @@ def dispatch(db, method, route, data, identity, address):
     user = db.execute("""SELECT users.* FROM sessions JOIN users ON sessions.user=users.id
                           WHERE hash=? AND expires>?""", (token,now)).fetchone()
     uid = user["id"] if user else None
-    admin = bool(user and user["admin"])
+    temporary = bool(user and user["temporary"])
+    admin = bool(user and user["admin"] and not temporary)
+    if temporary and route not in ("state","password","logout","chapter"):
+        raise Invalid("Смените временный пароль в личном кабинете.",403)
     book = data.get("id" if route=="store-book" else "book","")
     if not isinstance(book,str):
         raise Invalid("Неверная книга.")
@@ -317,12 +323,12 @@ def dispatch(db, method, route, data, identity, address):
         rows = db.execute("SELECT * FROM books WHERE removed=0 AND (published=1 OR ?)",(admin,))
         return dict(books={x["id"]:details(x) for x in rows},documents=documents(),
                     user=user["email"] if user else None,name=user["name"] if user else '',
-                    admin=admin,orders=list(map(dict,orders)),instructions=INSTRUCTIONS if uid else "")
+                    admin=admin,temporary=temporary,orders=list(map(dict,orders)),instructions=INSTRUCTIONS if uid else "")
     if method=="GET" and route=="chapter":
         if not row or not row["published"]:
             raise Invalid("Глава недоступна.",404)
         i = integer(data.get("index"))
-        if i >= row["free"] and not db.execute(
+        if i >= FREE_CHAPTERS and not admin and not db.execute(
             "SELECT id FROM orders WHERE user=? AND book=? AND status='paid'",(uid,book)).fetchone():
             raise Invalid("Для чтения этой главы нужен доступ к книге.",403)
         items = chapters(row)
@@ -336,6 +342,17 @@ def dispatch(db, method, route, data, identity, address):
         return {"_cookie":SESSION+"=; Max-Age=0"+COOKIE}
     if not user:
         raise Invalid("Войдите в личный кабинет.",401)
+    if method=="POST" and route=="password":
+        old = string(data.get("old"),128,True)
+        new = string(data.get("new"),128,True)
+        if len(new)<14 or old==new:
+            raise Invalid("Выберите другой пароль длиной от 14 символов.")
+        if not hmac.compare_digest(password_hash(old,user["salt"]),user["password"]):
+            raise Invalid("Неверный текущий пароль.",403)
+        salt=secrets.token_bytes(16)
+        db.execute("UPDATE users SET password=?,salt=?,temporary=0 WHERE id=?",(password_hash(new,salt),salt,uid))
+        db.execute("DELETE FROM sessions WHERE user=?",(uid,))
+        return {"_cookie":SESSION+"=; Max-Age=0"+COOKIE}
     if method=="POST" and route=="profile":
         db.execute('UPDATE users SET name=? WHERE id=?',(string(data.get("name"),80,True).strip(),uid))
         return {}
@@ -410,6 +427,8 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def serve(self):
+        if getattr(self.server,"local_instance",False) and self.headers.get("Host")!=f"127.0.0.1:{self.server.server_port}":
+            return self.reply(b"Invalid host","text/plain",403)
         path = urlsplit(self.path)
         if self.command=="GET" and path.path in ["/"]+["/"+p+".html" for p in PAGES]:
             page = (ROOT / "index.html").read_bytes().replace(b"<head>",b'<head><meta name="store-api" content="/api/">')
@@ -437,6 +456,8 @@ class Handler(BaseHTTPRequestHandler):
                 if self.command == "POST":
                     db.execute("BEGIN IMMEDIATE")
                 result = dispatch(db,self.command,path.path[5:],data,sid,self.client_address[0])
+                if path.path=="/api/state":
+                    result["local"]=getattr(self.server,"local_instance",False)
                 cookie = result.pop("_cookie",None)
         except Invalid as exc:
             status,result = exc.status,{"error":str(exc)}

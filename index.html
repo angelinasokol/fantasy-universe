@@ -1,21 +1,205 @@
-<div class="bookshelf">
+<!DOCTYPE html>
+<html lang="ru">
 
-    <div class="bookshelf-books">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-        <a href="#" class="book">
-            <img src="assets/images/covers/meteorite.jpg"
-                 alt="Метеорит">
-        </a>
+    <title>Вселенная фэнтези — Наталья Маменишкис</title>
 
-        <a href="#" class="book">
-            <img src="assets/images/covers/sandcastle.jpg"
-                 alt="Замок из песка">
-        </a>
+    <link rel="stylesheet" href="css/base.css">
+    <link rel="stylesheet" href="css/home.css">
+</head>
 
-    </div>
+<body>
 
-    <img class="bookshelf-decoration"
-         src="assets/images/decorations/shelf.webp"
-         alt="">
+    <main class="page">
 
-</div>
+        <!-- ПРИВЕТСТВЕННЫЙ ЭКРАН -->
+
+        <section class="hero" id="home"
+                 aria-label="Вселенная фэнтези Натальи Маменишкис">
+
+            <!-- Меню -->
+
+            <div class="menu">
+
+                <button class="menu-button"
+                        id="menuButton"
+                        type="button"
+                        aria-label="Открыть меню"
+                        aria-expanded="false"
+                        aria-controls="menuPanel">
+
+                    <img
+                        src="assets/images/decorations/menu-button.webp"
+                        alt=""
+                    >
+
+                </button>
+
+                <nav class="menu-panel" id="menuPanel" hidden>
+
+                    <a href="#home">Главная</a>
+                    <a href="#catalog">Мои книги</a>
+                    <a href="https://vk.ru/id288601872"
+                       target="_blank"
+                       rel="noopener noreferrer">
+                        Об авторе
+                    </a>
+
+                    <button type="button" disabled>
+                        Личный кабинет
+                    </button>
+
+                </nav>
+
+            </div>
+
+            <!-- Приветствие -->
+
+            <div class="hero-content">
+
+                <div class="author-photo">
+
+                    <img
+                        src="assets/images/author/portrait.webp"
+                        alt="Наталья Маменишкис"
+                    >
+
+                </div>
+
+                <div class="welcome">
+
+                    <h1>
+                        Добро пожаловать<br>
+                        в мою Вселенную!
+                    </h1>
+
+                    <p>
+                        Я приглашаю вас в мир моих историй —
+                        туда, где реальность встречается с магией,
+                        где герои проходят через испытания,
+                        а каждая книга открывает новый мир.
+                    </p>
+
+                    <a href="#catalog" class="catalog-link">
+                        К моим книгам ↓
+                    </a>
+
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- КАТАЛОГ КНИГ -->
+
+        <section class="catalog" id="catalog">
+
+            <h2>Мои книги</h2>
+
+            <div class="books-grid">
+
+                <button class="book" type="button"
+                        data-book="meteorite"
+                        aria-label="Метеорит">
+
+                    <img
+                        src="assets/images/covers/meteorite.png"
+                        alt="Метеорит"
+                        loading="lazy"
+                    >
+
+                </button>
+
+                <button class="book" type="button"
+                        data-book="sandcastle"
+                        aria-label="Замок из песка">
+
+                    <img
+                        src="assets/images/covers/sandcastle.png"
+                        alt="Замок из песка"
+                        loading="lazy"
+                    >
+
+                </button>
+
+                <button class="book" type="button"
+                        data-book="truth-or-dare"
+                        aria-label="Правда или действие">
+
+                    <img
+                        src="assets/images/covers/truth-or-dare.png"
+                        alt="Правда или действие"
+                        loading="lazy"
+                    >
+
+                </button>
+
+                <button class="book" type="button"
+                        data-book="magic-minute"
+                        aria-label="Моя волшебная минута">
+
+                    <img
+                        src="assets/images/covers/magic-minute.png"
+                        alt="Моя волшебная минута"
+                        loading="lazy"
+                    >
+
+                </button>
+
+                <button class="book" type="button"
+                        data-book="not-last"
+                        aria-label="(Не) последний">
+
+                    <img
+                        src="assets/images/covers/not-last.png"
+                        alt="(Не) последний"
+                        loading="lazy"
+                    >
+
+                </button>
+
+            </div>
+
+        </section>
+
+
+        <!-- ПОДВАЛ -->
+
+        <footer class="footer">
+
+            <img
+                class="footer-ornament"
+                src="assets/images/decorations/footer-ornament.webp"
+                alt=""
+                loading="lazy"
+            >
+
+            <div class="footer-content">
+
+                <span>© Наталья Маменишкис, 2026</span>
+
+                <a href="https://vk.ru/id288601872"
+                   target="_blank"
+                   rel="noopener noreferrer">
+                    Контакты
+                </a>
+
+                <span>Политика конфиденциальности</span>
+
+                <span>Оферта</span>
+
+            </div>
+
+        </footer>
+
+    </main>
+
+    <script src="js/main.js" defer></script>
+
+</body>
+
+</html>

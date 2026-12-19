@@ -1,0 +1,47 @@
+:root {
+    /* Основные цвета */
+    --color-background: #111827;
+    --color-surface: #1c2535;
+    --color-primary: #b89a70;
+    --color-primary-hover: #d1b58c;
+
+    /* Текст */
+    --color-text: #f5efe5;
+    --color-text-secondary: #bcb6ad;
+
+    /* Природные оттенки */
+    --color-wood: #654936;
+    --color-stone: #8c8071;
+
+    /* Читалка */
+    --reader-light-bg: #faf6ed;
+    --reader-light-text: #302820;
+    --reader-dark-bg: #191b22;
+    --reader-dark-text: #e7e0d6;
+
+    /* Типографика */
+    --font-heading: Georgia, serif;
+    --font-body: Arial, sans-serif;
+
+    --font-size-small: 14px;
+    --font-size-body: 16px;
+    --font-size-h3: 24px;
+    --font-size-h2: 36px;
+    --font-size-h1: 56px;
+
+    /* Отступы */
+    --space-xs: 8px;
+    --space-sm: 16px;
+    --space-md: 24px;
+    --space-lg: 40px;
+    --space-xl: 64px;
+
+    /* Контейнер */
+    --container-width: 1280px;
+    --container-padding: 32px;
+
+    /* Компоненты */
+    --radius-small: 4px;
+    --radius-medium: 8px;
+    --transition: 200ms ease;
+}

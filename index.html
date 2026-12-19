@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Вселенная фэнтези — Наталья Маменишкис</title>
+
+    <link rel="stylesheet" href="css/base.css">
+    <link rel="stylesheet" href="css/home.css">
+</head>
+
+<body>
+
+    <!-- Шапка сайта -->
+    <header class="header">
+        <div class="container header-inner">
+
+            <a href="index.html" class="logo">
+                Вселенная фэнтези
+            </a>
+
+            <nav class="navigation" aria-label="Основная навигация">
+                <a href="#home">Главная</a>
+                <a href="#catalog">Книги</a>
+                <a href="#author">Об авторе</a>
+            </nav>
+
+            <button class="account-button" type="button">
+                Личный кабинет
+            </button>
+
+        </div>
+    </header>
+
+    <main>
+
+        <!-- Приветственный экран -->
+        <section class="hero" id="home">
+            <div class="container hero-inner">
+
+                <p class="hero-author">
+                    Наталья Маменишкис
+                </p>
+
+                <h1>Вселенная фэнтези</h1>
+
+                <p class="hero-description">
+                    Добро пожаловать в мир моих историй.
+                    Здесь начинается путешествие за границы привычного.
+                </p>
+
+                <a href="#catalog" class="primary-button">
+                    Открыть мир книг
+                </a>
+
+            </div>
+        </section>
+
+        <!-- Каталог произведений -->
+        <section class="catalog" id="catalog">
+            <div class="container">
+
+                <h2>Мои произведения</h2>
+
+                <div class="books-grid">
+
+                    <article class="book-card">
+                        <div class="book-cover">
+                            <img src="assets/images/covers/meteorite.jpg"
+                                 alt="Обложка книги Метеорит">
+                        </div>
+                        <h3>Метеорит</h3>
+                        <button type="button">Подробнее</button>
+                    </article>
+
+                    <article class="book-card">
+                        <div class="book-cover">
+                            <img src="assets/images/covers/sandcastle.jpg"
+                                 alt="Обложка книги Замок из песка">
+                        </div>
+                        <h3>Замок из песка</h3>
+                        <button type="button">Подробнее</button>
+                    </article>
+
+                    <article class="book-card">
+                        <div class="book-cover">
+                            <img src="assets/images/covers/truth-or-dare.jpg"
+                                 alt="Обложка книги Правда или действие">
+                        </div>
+                        <h3>Правда или действие</h3>
+                        <button type="button">Подробнее</button>
+                    </article>
+
+                    <article class="book-card">
+                        <div class="book-cover">
+                            <img src="assets/images/covers/magic-minute.jpg"
+                                 alt="Обложка книги Моя волшебная минута">
+                        </div>
+                        <h3>Моя волшебная минута</h3>
+                        <button type="button">Подробнее</button>
+                    </article>
+
+                    <article class="book-card">
+                        <div class="book-cover">
+                            <img src="assets/images/covers/not-last.jpg"
+                                 alt="Обложка книги (Не) последний">
+                        </div>
+                        <h3>(Не) последний</h3>
+                        <button type="button">Подробнее</button>
+                    </article>
+
+                </div>
+            </div>
+        </section>
+
+        <!-- Об авторе -->
+        <section class="author" id="author">
+            <div class="container author-inner">
+
+                <div class="author-photo">
+                    <img src="assets/images/author/portrait.jpg"
+                         alt="Наталья Маменишкис">
+                </div>
+
+                <div class="author-content">
+                    <h2>Об авторе</h2>
+                    <h3>Наталья Маменишкис</h3>
+
+                    <p>
+                        Здесь будет приветственное слово автора.
+                    </p>
+
+                    <div class="author-socials">
+                        <a href="https://vk.ru/id288601872"
+                           target="_blank" rel="noopener noreferrer">
+                            Личная страница
+                        </a>
+
+                        <a href="https://vk.ru/club244021518"
+                           target="_blank" rel="noopener noreferrer">
+                            Сообщество ВКонтакте
+                        </a>
+                    </div>
+                </div>
+
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Подвал сайта -->
+    <footer class="footer">
+        <div class="container footer-inner">
+            <p>© 2026 Наталья Маменишкис</p>
+            <p>Вселенная фэнтези</p>
+        </div>
+    </footer>
+
+    <script src="js/main.js" defer></script>
+
+</body>
+</html>

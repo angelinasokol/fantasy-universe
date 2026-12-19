@@ -1,4 +1,5 @@
 @font-face{font-family:Cormorant;src:url('../assets/fonts/Cormorant-Bold.woff') format('woff');font-weight:700;font-display:swap}
+@font-face{font-family:Montserrat;src:url('../assets/fonts/Montserrat.woff') format('woff');font-weight:400;font-display:swap}
 :root {
   --rock:url('../assets/web/stone.webp');
   --font-heading: Cormorant, Georgia, serif;
@@ -292,17 +293,21 @@ button:disabled{opacity:.55;cursor:default}
 .wide .link:not(button){color:#eadacb}
 form #error{font-size:1em}
 /* Reader */
-.page.reading{display:block;height:100dvh;min-height:0;overflow:hidden}
+.page.reading{
+  --font-heading:Montserrat,system-ui,sans-serif;
+  font:400 clamp(16px,1.25vw,21px)/1.5 var(--font-heading);
+  display:block;height:100dvh;min-height:0;overflow:hidden
+}
 .reader-app{display:grid;grid-template-rows:auto minmax(0,1fr) auto;height:100%;background:#101d2b;color:#e3eaf3;--line:#b4cde644;--bar:#17283b;--muted:#bad2ed}
 .light .reader-app{color:#282824;background:#faf7ed;--line:#7b674d55;--bar:#efebdf;--muted:#554631}
 .reader-head,.reader-dock{background:var(--bar);padding:12px max(3%,calc(50% - 560px));z-index:1}
 .reader-head{display:flex;align-items:center;gap:16px;border-bottom:1px solid var(--line);justify-content:space-between}
 .reader-head strong{flex:1;text-align:center;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:1.23em}
-.reader-app .action{min-height:44px;font-size:clamp(19px,1.4vw,24px);padding:.6em 1em}
+.reader-app .action{min-height:44px;font-size:clamp(16px,1.2vw,20px);padding:.7em 1.15em}
 .paper{overflow-y:auto;overscroll-behavior:contain;outline:none;scrollbar-color:#8f9caa85 transparent;scrollbar-width:thin}
-.leaf{margin:auto;max-width:min(91%,34em);padding:2em 0 3em;font-size:var(--size)}
-.leaf h1{font-size:clamp(32px,3vw,54px);margin:.25em 0 1em;text-align:center}
-.leaf .prose{font:700 1em/1.53 var(--font-heading);text-wrap:pretty}
+.leaf{margin:auto;max-width:min(90%,37em);padding:2em 0 3em;font-size:var(--size);overflow-wrap:anywhere}
+.leaf h1{font-size:clamp(26px,2.4vw,44px);line-height:1.26;margin:.25em 0 1em;text-align:center}
+.leaf .prose,#chapters .prose{font:400 1em/1.65 Montserrat,system-ui,sans-serif;text-wrap:pretty}
 .leaf .prose img{max-width:100%;max-height:75vh}
 .leaf .controls{justify-content:center}
 .leaf h2{text-align:center}
@@ -326,7 +331,7 @@ form #error{font-size:1em}
 @media(max-width:760px){
   .reader-head{gap:6px;flex-wrap:wrap;justify-content:center}
   .reader-head strong{order:-1;flex-basis:100%;font-size:23px}
-  .reader-app .action{font-size:18px;padding:10px 14px;min-height:44px}
+  .reader-app .action{font-size:16px;padding:10px 14px;min-height:44px}
   .reader-head,.reader-dock{padding:7px 2%}
   .r-tools{gap:4px;flex-wrap:wrap}
   .r-tools button{min-width:41px;padding:8px}
@@ -364,14 +369,14 @@ form #error{font-size:1em}
  .tabs button,.action,.controls .link{font-size:21px;padding:.65em 1em}
  .purchase .action{font-size:clamp(20px,5.4vw,25px)}
  .r-tools button{font-size:17px}
- .reader-head .action{padding:8px 11px}
+ .reader-head .action{font-size:clamp(13px,3.8vw,16px);padding:8px 10px}
 }
 .welcome .stone{max-width:100%;padding-inline:.5em;white-space:nowrap}
 
 .reader-head .action{white-space:nowrap}
 [data-page=read] .r-tools .action{padding-inline:.9em}
 @media(max-width:760px){[data-page=read] .r-tools .action{padding-inline:9px}}
-@media(max-width:375px){.reader-head .action{font-size:16px;padding:8px}.r-tools{gap:2px}.r-tools button{min-width:38px}}
+@media(max-width:375px){.reader-head .action{padding:8px}.r-tools{gap:2px}.r-tools button{min-width:38px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 /* Светлое серебро заголовков и резные разделители */
 .page:not(.reading) .inner {margin-bottom:max(7vw,48px)}
@@ -403,7 +408,19 @@ form #error{font-size:1em}
 }
 .book:has(.tagged){overflow:visible;background:none;box-shadow:none}
 .book:has(.tagged)::after{display:none}
-.tile .tagged,.cover .tagged,.reading-now .tagged,#art .tagged{margin-bottom:18%}
+.cover .tagged,.reading-now .tagged,#art .tagged{margin-bottom:18%}
+/* В каждом ряду общая линия названий. Резерв под табличку нужен только её ряду. */
+.tile .tagged{margin-bottom:16%}
+@supports (grid-template-rows:subgrid){
+  .library-grid .tile{
+    display:grid;grid-row:span 2;grid-template-rows:subgrid;
+    grid-template-columns:minmax(0,1fr);justify-items:center;align-items:start;
+    row-gap:clamp(10px,1vw,16px)
+  }
+}
+@supports not (grid-template-rows:subgrid){
+  .tile .jacket{margin-bottom:16%}
+}
 .entry .tagged,.manage-book .tagged{margin-bottom:14px}
 /* Об авторе */
 .author-letter,.study{display:grid;align-items:center;gap:6%;grid-template-columns:34% minmax(0,1fr);margin-top:2vw}

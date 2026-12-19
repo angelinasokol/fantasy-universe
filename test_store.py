@@ -49,45 +49,112 @@ class StoreTest(unittest.TestCase):
         self.addCleanup(http.shutdown)
         threading.Thread(target=http.serve_forever,daemon=True).start()
 
-    def test_orders(self):
-        author, reader, guest = client(),client(),client()
-        self.assertIn(b'store-api', guest('/'))
-        guest('/server.py',expected=404)
-        guest('/store.sqlite3',expected=404)
-        self.assertEqual(len(guest('/api/state')['books']),5)
-        author('/api/login',dict(email=server.ADMIN,password=self.password))
-        data = dict(book='meteorite',free='1',price='230',revision=0,intro='Проверка',
-                    manuscript='# Начало\nПривет!\n# Продолжение\nСекрет')
-        author('/api/save',data)
-        uri = '/api/chapter?book=meteorite&index='
-        guest(uri+'0',expected=404)
-        data.update(revision=1,published='on')
-        author('/api/save',data)
-        author('/api/save',data,409)
-        self.assertEqual(guest(uri+'0')['text'],'Привет!')
-        guest(uri+'1',expected=403)
-        guest('/api/order',dict(book='meteorite',price=230),401)
-        credentials = dict(email='reader@example.test',password=self.password)
-        reader('/api/register',credentials)
-        reader('/api/save',data,403)
-        reader('/api/order',dict(book='meteorite',price=1),409)
-        for _ in range(2):
-            reader('/api/order',dict(book='meteorite',price=230))
-        orders = author('/api/pending')['orders']
-        self.assertEqual(len(orders),1)
-        reader(uri+'1',expected=403)
-        reader('/api/approve',orders[0],403)
-        reader('/api/edit?book=meteorite',expected=403)
-        self.assertNotIn('Секрет',str(reader('/api/state')))
-        author('/api/approve',orders[0])
-        self.assertEqual(reader(uri+'1')['text'],'Секрет')
-        reader('/api/logout',{})
-        reader(uri+'1',expected=403)
-        reader('/api/login',credentials)
-        self.assertEqual(reader('/api/state')['orders'][0]['status'],'paid')
-        guest(uri+'1',expected=403)
-        self.assertFalse(author('/api/pending')['orders'])
+        self.guest, self.reader, self.author = client(),client(),client()
+        self.creds = dict(email='reader@example.test', password=self.password)
+        self.author('/api/login',dict(email=server.ADMIN,password=self.password))
+        self.data = dict(id='meteorite',free=1,price=230,revision=0,intro='Проверка',position=1,
+                         title='Метеорит',status='Завершена',published=True,
+                         chapters=[dict(title='Начало',body='Привет!',draft=False),
+                                   dict(title='Черновик',body='Тайна',draft=True),
+                                   dict(title='Продолжение',body='Секрет',draft=False)])
+        for k in ('consent','terms','privacy'):
+            (server.DATA/(k+'.txt')).write_text('Тест',encoding='utf-8')
+        self.url = '/api/chapter?book=meteorite&index='
 
+    def register(self):
+        with patch.object(server,'send_link') as mail:
+            self.reader('/api/register',dict(self.creds,consent='on'))
+            self.reader('/api/login',self.creds,403)
+            code = mail.call_args.args[-1]
+        self.reader('/api/verify',dict(token=code))
+        self.reader('/api/verify',dict(token=code),400)
+        self.reader('/api/login',self.creds)
+
+    def test_pages(self):
+        for p in server.PAGES:
+            self.assertIn(b'store-api',self.guest('/'+p+'.html'))
+        for p in ('/store.sqlite3','/server.py','/terms.txt','/assets/images/private.txt'):
+            self.guest(p,expected=404)
+        self.assertEqual(len(self.guest('/api/state')['books']),5)
+
+    def test_reset(self):
+        self.register()
+        self.reader('/api/profile',dict(name='Иван'))
+        self.assertEqual(self.reader('/api/state')['name'],'Иван')
+        with patch.object(server,'send_link') as mail:
+            self.guest('/api/recover',dict(email=self.creds['email']))
+            new = secrets.token_urlsafe(16)
+            self.guest('/api/reset',dict(password=new,token=mail.call_args.args[-1]))
+        self.assertFalse(self.reader('/api/state')['user'])
+        self.reader('/api/login',self.creds,401)
+        self.reader('/api/login',dict(self.creds,password=new))
+
+    def test_publication(self):
+        a,g = self.author,self.guest
+        a('/api/store-book',dict(self.data,published=False))
+        self.assertNotIn('meteorite',g('/api/state')['books'])
+        g(self.url+'0',expected=404)
+        a('/api/store-book',self.data,409)
+        a('/api/store-book',dict(self.data,revision=1))
+        self.assertEqual(g(self.url+'0')['body'],'Привет!')
+        self.assertNotIn('Черновик',str(g('/api/state')))
+        self.assertEqual(len(a('/api/edit?book=meteorite')['chapters']),3)
+        g(self.url+'1',expected=403)
+        g('/api/edit?book=meteorite',expected=401)
+        key = 'book-1234567890123'
+        a('/api/store-book',dict(self.data,id=key,cover='data:image/png;base64,QQ=='),400)
+        cover = 'data:image/webp;base64,'+server.base64.b64encode((server.ROOT/'assets/web/menu.webp').read_bytes()).decode()
+        a('/api/store-book',dict(self.data,id=key,cover=cover))
+        self.assertIn(key,g('/api/state')['books'])
+        a('/api/delete',dict(book=key,revision=1))
+        a('/api/delete',dict(book='meteorite',revision=2))
+        server.initialize()
+        self.assertEqual(len(g('/api/state')['books']),4)
+
+    def test_restore(self):
+        from backup import backup
+        self.author('/api/store-book', self.data)
+        copy = backup(server.DATA/'store.sqlite3',server.DATA/'archive')
+        with server.closing(server.sqlite3.connect(copy)) as db:
+            chapters = db.execute("SELECT chapters FROM books WHERE id='meteorite'").fetchone()[0]
+            self.assertEqual(json.loads(chapters)[2]['body'],'Секрет')
+
+    def test_orders(self):
+        self.register()
+        a,r,g = self.author,self.reader,self.guest
+        a('/api/store-book', self.data)
+        req = dict(book='meteorite',price=230,accepted=True)
+        g('/api/order',req,401)
+        r('/api/store-book',self.data,403)
+        r('/api/order',dict(req,price=1),409)
+        r('/api/order',dict(req,accepted=False),409)
+        r('/api/order',req)
+        a('/api/failed',dict(id=1))
+        r(self.url+'1',expected=403)
+        for _ in range(2):
+            r('/api/order',req)
+        orders = a('/api/orders')['orders']
+        self.assertEqual(len(orders),1)
+        self.assertEqual(orders[0]['id'],2)
+        r(self.url+'1',expected=403)
+        r('/api/approve',orders[0],403)
+        r('/api/edit?book=meteorite',expected=403)
+        self.assertNotIn('Секрет',str(r('/api/state')))
+        a('/api/approve',dict(id=1),404)
+        for _ in range(2):
+            a('/api/approve',orders[0])
+        self.assertEqual(r(self.url+'1')['body'],'Секрет')
+        r(self.url+'2',expected=404)
+        g(self.url+'1',expected=403)
+        r('/api/logout',{})
+        r(self.url+'1',expected=403)
+        r('/api/login',self.creds)
+        self.assertEqual(r('/api/state')['orders'][0]['status'],'paid')
+        a('/api/delete',dict(book='meteorite',revision=1),400)
+        a('/api/refunded',orders[0])
+        r(self.url+'1',expected=403)
+        with server.closing(server.connect()) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM history").fetchone()[0],5)
 
 if __name__ == '__main__':
     unittest.main()

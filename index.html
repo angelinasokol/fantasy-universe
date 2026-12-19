@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#041224">
-  <meta name="description" content="Вселенная фэнтези Натальи Маменишкис. Книги, знакомство с автором и чтение по главам.">
   <title>Вселенная фэнтези — Наталья Маменишкис</title>
+  <meta name="description" content="Книги Натальи Маменишкис. Романтическое фэнтези и фантастика, бесплатные фрагменты и личная библиотека.">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="css/base.css">
   <link rel="stylesheet" href="css/home.css">
@@ -13,50 +13,12 @@
   <script defer src="js/main.js"></script>
 </head>
 <body>
-  <main id="home" class="page">
+  <div class="page">
     <div class="frame" aria-hidden="true"></div>
-    <button class="menu-button" aria-label="Открыть меню" aria-haspopup="dialog" aria-controls="menu" data-action="menu">
-      <img src="assets/web/menu.webp" width="52" height="52" alt="">
-    </button>
-    <section class="hero" aria-labelledby="welcome">
-      <div class="portrait">
-        <img src="assets/web/portrait.webp" alt="Наталья Маменишкис" width="660" height="890">
-        <i aria-hidden="true"></i>
-      </div>
-      <div class="welcome">
-        <h1 id="welcome">Добро пожаловать<br><em>в мою Вселенную!</em></h1>
-        <p>Меня зовут Наталья Маменишкис. Я пишу о любви, магии и людях, чью жизнь меняет одно невероятное событие.</p>
-        <button class="action" data-action="author">Об авторе</button>
-      </div>
-    </section>
-    <section id="catalog" aria-labelledby="booksTitle">
-      <h2 class="section-title" id="booksTitle"><i></i>Мои книги<i></i></h2>
-      <div id="rows"></div>
-    </section>
-    <footer>
-      <span>© 2026 Наталья Маменишкис</span>
-      <button data-action="library">Моя библиотека</button>
-      <a href="https://vk.ru/club244021518" target="_blank" rel="noopener noreferrer">Сообщество ВКонтакте</a>
-    </footer>
-  </main>
-  <dialog id="menu" aria-labelledby="menuTitle" class="drawer">
-    <button class="close" aria-label="Закрыть меню" data-action="close" autofocus>×</button>
-    <h2 id="menuTitle">Меню</h2>
-    <nav>
-      <a href="#home" data-action="close">Главная</a>
-      <button data-action="author">Об авторе</button>
-      <a href="#catalog" data-action="close">Мои книги</a>
-      <button data-action="library">Моя библиотека</button>
-      <button data-action="admin" id="manage" hidden>Кабинет автора</button>
-    </nav>
-    <button class="action" id="session" hidden></button>
-    <p class="note" id="mode"></p>
-  </dialog>
-  <dialog id="panel" aria-labelledby="panelTitle">
-    <button class="close" aria-label="Закрыть" data-action="close" autofocus>×</button>
-    <div id="content"></div>
-    <p role="alert" id="error"></p>
-  </dialog>
-  <noscript>Для просмотра каталога включите JavaScript в браузере.</noscript>
+    <header id="navigation"></header>
+    <main id="content"></main>
+    <footer id="footer"></footer>
+  </div>
+  <noscript>Для чтения книг включите JavaScript в браузере.</noscript>
 </body>
 </html>

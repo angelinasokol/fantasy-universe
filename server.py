@@ -23,8 +23,8 @@ BOOKS = list(re.findall(r"id: '([a-z-]+)'", (ROOT / 'js/catalog.js').read_text(e
 INSTRUCTIONS = os.environ.get("ORDER_INSTRUCTIONS", "").strip()
 SECURE = os.getenv("SECURE_COOKIE", "1") != "0"
 ADMIN = os.getenv("AUTHOR_EMAIL", "").strip().lower()
-FREE_CHAPTERS = 1
-SESSION = "fantasy_session"
+GIFT_INSTRUCTIONS = os.getenv("GIFT_INSTRUCTIONS", "").strip()
+SESSION = "fantasy_session_v2"
 COOKIE = "; HttpOnly; SameSite=Lax; Path=/" + ("; Secure" if SECURE else "")
 
 
@@ -51,7 +51,7 @@ def initialize():
           hash TEXT PRIMARY KEY,user INTEGER REFERENCES users(id), expires INTEGER);
         CREATE TABLE IF NOT EXISTS attempts(address TEXT,ts INTEGER);
         CREATE TABLE IF NOT EXISTS books(
-          id TEXT PRIMARY KEY,intro TEXT,price INTEGER,free INTEGER DEFAULT 1,
+          id TEXT PRIMARY KEY,intro TEXT,price INTEGER,free INTEGER DEFAULT 2,
           manuscript TEXT DEFAULT '',published INTEGER DEFAULT 0,revision INTEGER DEFAULT 0);
         CREATE TABLE IF NOT EXISTS orders(
           id INTEGER PRIMARY KEY, user INTEGER REFERENCES users(id), book TEXT REFERENCES books(id),
@@ -178,9 +178,10 @@ def details(row):
     if row["intro"] is not None:
         info["intro"] = row["intro"]
     titles = [item["title"] for item in chapters(row)] if row["published"] else []
-    sale = (INSTRUCTIONS and len(titles)>FREE_CHAPTERS and row["price"]
-            and info.get('status')=='Завершена' and all(len(documents().get(k,'')) for k in ('terms','privacy','consent')))
-    return dict(info, price=row["price"], free=FREE_CHAPTERS, titles=titles, available=bool(sale),
+    free = 2
+    sale = (INSTRUCTIONS and len(titles)>free and row["price"]
+            and all(len(documents().get(k,'')) for k in ('terms','privacy','consent')))
+    return dict(info, price=row["price"], free=free, titles=titles, available=bool(sale),
                 published=bool(row['published']), revision=row['revision'])
 
 
@@ -190,12 +191,15 @@ def store_book(db, data, row, key):
     revision = integer(data.get('revision'))
     if (row and row['revision']!=revision) or (not row and revision):
         raise Invalid('Откройте актуальную версию книги перед сохранением.',409)
-    price, free = integer(data.get('price'),1),FREE_CHAPTERS
+    price = integer(data.get('price'),1)
     meta = dict(title=string(data.get("title"),180,True).strip(), genre=string(data.get("genre",""),90),
                 age=string(data.get("age",""),12),position=integer(data.get("position"),1),
                 status=data.get("status"),cover=photo(data.get('cover')) if data.get('cover') or key not in BOOKS else '')
     if meta['status'] not in ('Завершена','В процессе'):
         raise Invalid('Проверьте статус книги.')
+    free = 2
+    if row and details(row).get('status')=='В процессе' and meta['status']=='Завершена' and price <= (row['price'] or 0):
+        raise Invalid("При завершении книги укажите цену выше цены подписки.")
     intro = string(data.get("intro",""),3000)
     items = data.get('chapters')
     if not isinstance(items,list) or len(items)>1000:
@@ -210,7 +214,7 @@ def store_book(db, data, row, key):
     published = data.get('published') is True
     count = sum(not c["draft"] for c in clean)
     if published and count<free and meta['status']=='Завершена':
-        raise Invalid("Опубликуйте первую главу.")
+        raise Invalid("Опубликуйте первые две главы.")
     if row and db.execute("SELECT id FROM orders WHERE book=? AND status IN ('paid','pending')",(key,)).fetchone():
         if not published or count<len(chapters(row)):
             raise Invalid("Нельзя закрыть доступ к заказанным главам.")
@@ -281,8 +285,9 @@ def account_action(db, route, data, address, now, token):
             raise Invalid('Подтвердите почту. Для получения новой ссылки воспользуйтесь восстановлением пароля.',403)
         db.execute("DELETE FROM sessions WHERE expires<=? OR hash=?",(now,token))
         sid = secrets.token_urlsafe(32)
-        db.execute("INSERT INTO sessions VALUES(?,?,?)",(digest(sid),account['id'],now+604800))
-        return {"_cookie":SESSION+"="+sid+"; Max-Age=604800"+COOKIE}
+        lifetime = 8*3600 if account['admin'] else 24*3600
+        db.execute("INSERT INTO sessions VALUES(?,?,?)",(digest(sid),account['id'],now+lifetime))
+        return {"_cookie":SESSION+"="+sid+COOKIE}
     if route=='register':
         if data.get('consent')!='on' or not documents().get('privacy'):
             raise Invalid('Для регистрации требуется согласие и опубликованная политика.')
@@ -328,13 +333,18 @@ def dispatch(db, method, route, data, identity, address):
         if not row or not row["published"]:
             raise Invalid("Глава недоступна.",404)
         i = integer(data.get("index"))
-        if i >= FREE_CHAPTERS and not admin and not db.execute(
+        if i >= details(row)["free"] and not admin and not db.execute(
             "SELECT id FROM orders WHERE user=? AND book=? AND status='paid'",(uid,book)).fetchone():
             raise Invalid("Для чтения этой главы нужен доступ к книге.",403)
         items = chapters(row)
         if i>=len(items):
             raise Invalid("Глава не найдена.",404)
         return items[i]
+    if method=="POST" and route=="gift":
+        if not row or not row["published"] or not GIFT_INSTRUCTIONS:
+            raise Invalid("Приём подарков пока не подключён.",409)
+        amount = integer(data.get("amount"),150,2**53-1)
+        return dict(amount=amount, instructions=GIFT_INSTRUCTIONS)
     if method=="POST" and route in ("register","login","verify","reset","recover"):
         return account_action(db,route,data,address,now,token)
     if method=="POST" and route=="logout":

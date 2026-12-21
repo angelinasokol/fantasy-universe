@@ -19,10 +19,13 @@ h2{font-size:clamp(28px,2.7vw,50px)}
 h3{font-size:clamp(24px,2.2vw,38px)}
 .page { position:relative; isolation:isolate; overflow:clip; min-height:max(100svh,56.3vw); display:flex; flex-direction:column; }
 .frame { position:absolute; inset:0; z-index:-1; display:flex; flex-direction:column; pointer-events:none; }
-.frame span{ display:block; flex:1 1 0; background:var(--sky) center bottom / 100% auto no-repeat; }
-.frame .cap { flex:0 0 42.464vw; background-position:center top; }
-.frame .foot { flex:0 0 13.816vw; }
-.frame .band { background-size:100% 546%; background-position:50% 70%; }
+.frame{background:var(--sky) center top / 100% 100% no-repeat;overflow:hidden}
+.frame[data-n]:not([data-n="0"]){background:none}
+.frame span{display:block;flex:1 1 0;background:var(--sky) center top / 100% auto no-repeat}
+.frame .cap{flex:0 0 auto;aspect-ratio:1672/650}
+.frame .foot{flex:0 0 auto;aspect-ratio:1672/291;background-position:center bottom}
+/* Extend only the straight section of the arch, between source rows 478 and 650. */
+.frame .band{background-size:100% 547.093023%;background-position:center 62.158648%}
 .frame .band:nth-child(even){transform:scaleY(-1)}
 header { height:17.2vw; position: relative; }
 .brand { display:block; height:100%; width:74%; margin:auto; }
@@ -490,3 +493,179 @@ form #error{font-size:1em}
 }
 @media(max-width:380px){.vk-links{flex-direction:column}.vk-links::after{display:none}.vk-links a{width:100%}}
 @media(forced-colors:active){.silver{color:CanvasText;filter:none;background:none}}
+
+/* Навигация, каталог и подарки */
+.returns{display:flex;gap:8px;align-items:center;margin:0 0 1.2em;flex-wrap:wrap}
+.returns .back{margin:0;min-height:44px;font-size:clamp(16px,1.3vw,22px);padding:.6em 1em}
+.menu-screen .returns{justify-content:center}
+.listing{display:flex;flex-direction:column;text-align:center;align-items:center;min-width:0}
+.library-grid .listing .tile{display:flex;width:100%;align-items:center;margin:0 0 12px}
+.listing .price{margin-top:auto;color:#f9dfac;font-size:clamp(16px,1.4vw,23px);line-height:1.4;overflow-wrap:normal}
+button.coffee{gap:7px;min-height:44px;padding:6px 2px;color:#c5def5;font:600 clamp(14px,1.15vw,19px)/1.3 var(--font-body)}
+.coffee svg{flex:none}
+button.coffee:before,button.coffee:after,button.dismiss:before,button.dismiss:after{display:none}
+button.coffee:hover{color:#ffe2ab}
+.offer,.notice{font-size:clamp(16px,1.15vw,20px);color:#dce7f3;margin:1em 0;line-height:1.5}
+.offer strong{color:#f9dfac}
+.offer p{margin:.5em 0}
+.notice{width:72%;margin:2em auto;text-align:center}
+body:has(dialog[open]){overflow:hidden}
+dialog.popover{
+  width:min(440px,92vw);max-height:85dvh;margin:auto;padding:28px;
+  color:#f2f6ff;background:linear-gradient(150deg,#1d3651,#091728 80%);
+  border:1px solid #95b0c9;border-radius:16px;box-shadow:0 18px 70px #0009,inset 0 0 0 5px #0e2036;
+  font:500 16px/1.5 var(--font-body);text-shadow:none;overflow-wrap:anywhere;overscroll-behavior:contain
+}
+.popover::backdrop{background:#020a17b8;backdrop-filter:blur(4px)}
+.popover button.dismiss{position:absolute;right:9px;top:8px;min-height:44px;width:44px;font:30px/1 Arial;padding:0}
+dialog.popover h2{font:700 32px/1.15 Cormorant,serif;margin:0 26px 8px 0;color:#fff4db}
+dialog.popover p{margin:0 0 16px;line-height:1.45}
+.popover .dedication{color:#c3d9ee;border-bottom:1px solid #97b6d64d;padding-bottom:14px}
+.popover form{display:grid;gap:12px;width:100%;margin:0}
+.popover label{display:grid;gap:6px}
+.popover input{font-size:21px;width:100%;padding:10px 12px;border:1px solid #91afcc;background:#081729;color:white;border-radius:7px}
+.popover small{color:#c3d9ee;font-size:14px}
+.popover [role=status]{white-space:pre-line;color:#ffe4b2}
+.chapters{max-height:48dvh;overflow:auto;overscroll-behavior:contain}
+.chapter{display:flex;align-items:center;gap:12px;padding:14px 10px;border-bottom:1px solid #97b6d635}
+.chapter span,.chapter small{color:#b4cde4;font-size:14px}
+.chapter small{margin-left:auto}
+.chapter[aria-current],a.chapter:hover{background:#34516d;color:#fff2cb;border-radius:6px}
+@media(max-width:640px){
+ .returns .back{font-size:15px;padding:8px 11px}
+ .library-grid .listing:last-child:nth-child(odd){grid-column:1/-1;width:48%;justify-self:center}
+ .listing button.coffee{font-size:13px;gap:4px}
+ .coffee svg{width:19px}
+ .reader-head .action{padding:7px;font-size:clamp(12px,3.3vw,15px)}
+ .reader-head{gap:2px}
+ dialog.popover{padding:22px}
+}
+
+/* Читаемый набор и единый размер элементов управления */
+:root{--copy:Montserrat,Arial,sans-serif;--gold:#ffdf9f;--display:Cormorant,Georgia,serif}
+.page:not(.reading) .inner,.welcome p,footer{
+ font:500 clamp(19px,1.42vw,25px)/1.52 var(--copy);color:#f5f8ff
+}
+.inner :is(h1,h2,h3),.section-title{font-family:var(--display)}
+.inner p,.inner .offer p,.welcome p{line-height:1.55}
+.inner .offer,.inner .meta,.inner small,.inner .note,.inner .genre,.inner label{
+ font:500 clamp(18px,1.32vw,23px)/1.5 var(--copy)
+}
+.inner :is(.action,.back),.returns .back,.popover .action{
+ font:700 clamp(18px,1.35vw,23px)/1.25 var(--copy);min-height:56px;padding:14px 26px
+}
+.returns{gap:12px;margin-bottom:24px}
+.inner .returns .back{min-width:145px;margin:0}
+.inner .navigation .action,.inner .purchase .action{font-size:clamp(19px,1.45vw,24px);min-height:66px}
+.inner .purchase .action{padding:16px 22px}
+.listing{gap:10px}
+.library-grid .listing .tile{margin:0;gap:18px}
+.listing .tile strong.silver{font-size:clamp(32px,2.7vw,46px);line-height:1.12}
+.listing a.price,.listing button.coffee{width:min(100%,310px);margin-inline:auto}
+.listing a.price{
+ flex-direction:column;min-height:80px;padding:14px 18px;font:700 20px/1.12 var(--copy);color:var(--gold)
+}
+.listing a.price strong{font:700 clamp(29px,2.5vw,39px)/1.2 var(--copy);white-space:nowrap;letter-spacing:.015em}
+.listing a.price strong:not(:only-child){font-size:30px}
+.listing a.price span{font-size:18px;color:#fff4d8}
+.listing a.price:after{background:linear-gradient(170deg,#353c46aa,#0b1423ce)}
+button.coffee{
+ display:inline-flex;justify-content:center;align-items:center;gap:12px;
+ min-height:64px;padding:14px 20px;font:700 clamp(18px,1.33vw,22px)/1.3 var(--copy);color:#fff3dc;
+ transition:transform .18s,filter .18s
+}
+button.coffee::before,button.coffee::after{display:block}
+button.coffee::before{filter:sepia(.52) saturate(1.3)}
+button.coffee::after{background:linear-gradient(165deg,#855839b8,#382014de)}
+.coffee svg{height:28px;width:28px;color:var(--gold);transition:transform .2s}
+button.coffee:is(:hover,:focus-visible),.listing .price:is(:hover,:focus-visible){transform:translateY(-3px);filter:brightness(1.18) drop-shadow(0 6px 9px #000a)}
+button.coffee:is(:hover,:focus-visible) svg{transform:rotate(-10deg)}
+button.coffee:active,.listing a.price:active{transform:translateY(2px)}
+dialog.popover,.invoice{
+ background:linear-gradient(155deg,#19324dfc,#08192afc 67%),var(--sky) center/cover;
+ border:1px solid #bca577;box-shadow:inset 0 0 0 5px #0e1e31,inset 0 0 0 6px #b4a07a66,0 16px 44px #0008;
+ border-radius:14px
+}
+dialog.popover{width:min(570px,94vw);padding:32px 38px;max-height:92dvh;font:500 20px/1.5 var(--copy)}
+dialog.popover h2{font:700 clamp(34px,3vw,46px)/1.1 var(--display)}
+dialog.present{text-align:center}
+dialog.present h2{margin:0 0 10px}
+.popover .cup-mark svg{width:44px;height:44px;color:var(--gold)}
+dialog.popover p.dedication{font-size:21px;color:#ffe4af;padding-bottom:18px}
+dialog.popover form{gap:10px}
+dialog.popover .amount{display:flex;align-items:center;justify-content:center;gap:12px;background:#061422;border:1px solid #b49c71;border-radius:8px;padding:8px;font:700 32px/1.25 var(--copy);color:var(--gold)}
+dialog.popover .amount:focus-within{outline:2px solid #ebc983}
+dialog.popover .amount input{appearance:textfield;outline:none;padding:6px 0;margin:0;background:none;color:white;width:6ch;max-width:70%;border:none;font:inherit;text-align:center}
+.amount input::-webkit-inner-spin-button{appearance:none}
+dialog.popover small,.chapter small,.chapter span{font:500 18px/1.4 var(--copy)}
+dialog.popover .action{width:100%;margin:6px auto 0;min-height:64px;font-size:21px}
+.popover [role=status]:empty{display:none}
+.popover .gift-preview{color:var(--gold);font-size:24px}
+.inner.checkout>h1{text-align:center;max-width:none;font-size:clamp(35px,3.8vw,60px)}
+.invoice{display:grid;grid-template-columns:31% minmax(0,1fr);align-items:center;gap:5%;max-width:990px;margin:auto;padding:clamp(30px,3vw,55px)}
+.order-art .jacket{width:100%;filter:drop-shadow(0 12px 15px #0008)}
+.order-copy{min-width:0}
+.inner .order-copy h2{font-size:clamp(36px,3.3vw,54px);line-height:1.08;margin:0 0 8px}
+.order-copy .offer{margin:0}
+.order-copy .total{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin:20px 0;padding:14px 0;border-block:1px solid #cdb99580}
+.total strong{font:700 clamp(30px,2.5vw,40px)/1.2 var(--copy);color:var(--gold);white-space:nowrap}
+.order-copy .agreement input{width:25px;height:25px;flex-shrink:0;accent-color:#dbbb7b}
+.order-copy .agreement a{color:var(--gold)}
+.order-copy .action{width:100%;min-height:68px;font-size:21px}
+.sign-order,.order-copy .payment-note{text-align:center}
+.sign-order .link{display:inline-block;margin-top:12px}
+.inner .order-copy .payment-note{font-size:18px;color:#ccdaea;margin-top:14px}
+.leaf .chapter-number{text-align:center;font-size:18px;color:var(--muted);margin:0 0 12px}
+.leaf h1{font-size:clamp(30px,3vw,45px);line-height:1.2;margin:0 0 1em}
+.leaf .prose{line-height:1.72;margin-bottom:0}
+.chapter-end{margin:2em auto 0;text-align:center;padding:0 0 2em}
+.chapter-end .engraving{width:min(80%,420px);margin:0 auto 1em}
+.light .chapter-end .engraving{filter:sepia(.5) brightness(.66)}
+.chapter-end h2{font:700 clamp(23px,2vw,32px)/1.3 var(--copy);margin:0 auto .5em;color:inherit}
+.chapter-end p,.chapter-links{font-size:clamp(18px,1.4vw,23px)}
+.chapter-end .action,.chapter-end .coffee{font:700 20px/1.3 var(--copy);padding:17px 30px;margin:18px auto;min-height:66px}
+.chapter-links{display:flex;align-items:center;justify-content:center;gap:12px 28px;flex-wrap:wrap}
+.chapter-links .link{padding:10px;text-decoration-color:currentColor}
+@media(max-width:980px){
+ .invoice{grid-template-columns:1fr;gap:20px;text-align:center}
+ .order-art{width:min(54%,190px);margin:auto}
+ .order-copy form{margin:auto}
+ .order-copy .agreement{justify-content:center}
+ .listing a.price strong{font-size:26px}
+ .listing a.price strong:only-child{white-space:normal;overflow-wrap:normal}
+}
+@media(max-width:720px){
+ [data-page=books] .library-grid{grid-template-columns:minmax(0,1fr);gap:44px}
+ .library-grid .listing,.library-grid .listing:last-child:nth-child(odd){width:100%;grid-column:1}
+ .listing .tile .jacket{width:min(80%,252px)}
+ .listing a.price strong{font-size:30px}
+ .listing a.price{min-height:70px}
+ .inner .returns{display:grid;grid-template-columns:1fr 1.28fr;gap:5px}
+ .inner .returns .back{padding:10px 6px;min-width:0;min-height:48px;max-width:none;font-size:16px}
+ .inner.checkout,.page:not(.reading) .inner.checkout{width:87%}
+ .invoice{padding:24px 16px}
+ .order-copy .action,.inner .purchase .action,.inner .action{font-size:18px;padding:14px 16px}
+ .inner .order-copy .payment-note,dialog.popover small,.chapter small{font-size:16px}
+ dialog.popover{padding:24px 19px;font-size:18px}
+ dialog.popover p.dedication{font-size:18px}
+ .chapter{gap:8px;flex-wrap:wrap}
+ .reader-head .action{font-size:15px;min-height:44px;padding:9px 10px}
+ .reader-head{display:grid;grid-template-columns:1fr 1fr;gap:2px}
+ .reader-head strong{grid-column:1/-1;font-size:19px}
+ .leaf .prose{line-height:1.6}
+ .chapter-end .action{font-size:18px;padding:15px 20px}
+}
+@media(prefers-reduced-motion:reduce){button.coffee,.coffee svg{transition:none}}
+@media(max-width:720px){
+ .page:not([data-page=index]) .menu-button{display:flex;top:auto;bottom:-50px;right:9%;height:46px;font-size:0;gap:0}
+ .page:not([data-page=index]) .menu-button img{width:43px;max-height:46px;object-fit:contain}
+ .page:not([data-page=menu]) .inner .returns{margin-right:48px}
+ .page:not([data-page=menu]) .inner.checkout .returns{margin-right:64px}
+ .inner .returns .back{padding-inline:3px;font-size:clamp(14px,4vw,17px)}
+ .page:not(.reading) .inner{padding-top:0}
+}
+@media(max-height:550px) and (max-width:950px){
+ .reader-head strong{display:none}
+ .reader-head{display:flex;flex-wrap:wrap}
+ .r-progress{margin-bottom:0}
+}

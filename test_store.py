@@ -56,6 +56,7 @@ class StoreTest(unittest.TestCase):
                          title='Метеорит',status='Завершена',published=True,
                          chapters=[dict(title='Начало',body='Привет!',draft=False),
                                    dict(title='Черновик',body='Тайна',draft=True),
+                                   dict(title='Вторая',body='Второй текст',draft=False),
                                    dict(title='Продолжение',body='Секрет',draft=False)])
         for k in ('consent','terms','privacy'):
             (server.DATA/(k+'.txt')).write_text('Тест',encoding='utf-8')
@@ -98,8 +99,8 @@ class StoreTest(unittest.TestCase):
         a('/api/store-book',dict(self.data,revision=1))
         self.assertEqual(g(self.url+'0')['body'],'Привет!')
         self.assertNotIn('Черновик',str(g('/api/state')))
-        self.assertEqual(len(a('/api/edit?book=meteorite')['chapters']),3)
-        g(self.url+'1',expected=403)
+        self.assertEqual(len(a('/api/edit?book=meteorite')['chapters']),4)
+        g(self.url+'2',expected=403)
         g('/api/edit?book=meteorite',expected=401)
         key = 'book-1234567890123'
         a('/api/store-book',dict(self.data,id=key,cover='data:image/png;base64,QQ=='),400)
@@ -117,7 +118,7 @@ class StoreTest(unittest.TestCase):
         copy = backup(server.DATA/'store.sqlite3',server.DATA/'archive')
         with server.closing(server.sqlite3.connect(copy)) as db:
             chapters = db.execute("SELECT chapters FROM books WHERE id='meteorite'").fetchone()[0]
-            self.assertEqual(json.loads(chapters)[2]['body'],'Секрет')
+            self.assertEqual(json.loads(chapters)[3]['body'],'Секрет')
 
     def test_initial_password(self):
         with server.closing(server.connect()) as db,db:
@@ -131,18 +132,18 @@ class StoreTest(unittest.TestCase):
         self.author('/api/login',dict(email=server.ADMIN,password=new))
         self.assertTrue(self.author('/api/state')['admin'])
 
-    def test_single_free_chapter(self):
+    def test_two_free_chapters(self):
         self.author('/api/store-book',dict(self.data,free=99))
-        self.assertEqual(self.guest('/api/state')['books']['meteorite']['free'],1)
+        self.assertEqual(self.guest('/api/state')['books']['meteorite']['free'],2)
         self.guest(self.url+'0')
-        self.guest(self.url+'1',expected=403)
-        self.author(self.url+'1')
+        self.assertEqual(self.guest(self.url+'1')['body'],'Второй текст')
+        self.guest(self.url+'2',expected=403)
+        self.author(self.url+'2')
 
     def test_serial(self):
         self.register()
         a,r,g = self.author,self.reader,self.guest
         data = dict(self.data,status='В процессе')
-        data['chapters'].append(dict(title='Третья',body='Три',draft=False))
         a('/api/store-book',data)
         g(self.url+'1')
         g(self.url+'2',expected=403)
@@ -156,7 +157,8 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(r(self.url+'3')['body'],'Конец')
         self.assertEqual(r('/api/state')['orders'][0]['price'],230)
         self.assertEqual(g('/api/state')['books']['meteorite']['price'],350)
-        g(self.url+'1',expected=403)
+        g(self.url+'1')
+        g(self.url+'2',expected=403)
 
     def test_gift(self):
         from unittest.mock import patch
@@ -166,7 +168,7 @@ class StoreTest(unittest.TestCase):
                 self.guest('/api/gift',dict(book='meteorite',amount=n),400)
             for n in (150,275):
                 self.assertEqual(self.guest('/api/gift',dict(book='meteorite',amount=n))['amount'],n)
-            self.guest(self.url+'1',expected=403)
+            self.guest(self.url+'2',expected=403)
 
     def test_orders(self):
         self.register()
@@ -179,29 +181,29 @@ class StoreTest(unittest.TestCase):
         r('/api/order',dict(req,accepted=False),409)
         r('/api/order',req)
         a('/api/failed',dict(id=1))
-        r(self.url+'1',expected=403)
+        r(self.url+'2',expected=403)
         for _ in range(2):
             r('/api/order',req)
         orders = a('/api/orders')['orders']
         self.assertEqual(len(orders),1)
         self.assertEqual(orders[0]['id'],2)
-        r(self.url+'1',expected=403)
+        r(self.url+'2',expected=403)
         r('/api/approve',orders[0],403)
         r('/api/edit?book=meteorite',expected=403)
         self.assertNotIn('Секрет',str(r('/api/state')))
         a('/api/approve',dict(id=1),404)
         for _ in range(2):
             a('/api/approve',orders[0])
-        self.assertEqual(r(self.url+'1')['body'],'Секрет')
-        r(self.url+'2',expected=404)
-        g(self.url+'1',expected=403)
+        self.assertEqual(r(self.url+'2')['body'],'Секрет')
+        r(self.url+'3',expected=404)
+        g(self.url+'2',expected=403)
         r('/api/logout',{})
-        r(self.url+'1',expected=403)
+        r(self.url+'2',expected=403)
         r('/api/login',self.creds)
         self.assertEqual(r('/api/state')['orders'][0]['status'],'paid')
         a('/api/delete',dict(book='meteorite',revision=1),400)
         a('/api/refunded',orders[0])
-        r(self.url+'1',expected=403)
+        r(self.url+'2',expected=403)
         with server.closing(server.connect()) as db:
             self.assertEqual(db.execute("SELECT COUNT(*) FROM history").fetchone()[0],5)
 

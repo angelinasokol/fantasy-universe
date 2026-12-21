@@ -51,7 +51,7 @@ def initialize():
           hash TEXT PRIMARY KEY,user INTEGER REFERENCES users(id), expires INTEGER);
         CREATE TABLE IF NOT EXISTS attempts(address TEXT,ts INTEGER);
         CREATE TABLE IF NOT EXISTS books(
-          id TEXT PRIMARY KEY,intro TEXT,price INTEGER,free INTEGER DEFAULT 1,
+          id TEXT PRIMARY KEY,intro TEXT,price INTEGER,free INTEGER DEFAULT 2,
           manuscript TEXT DEFAULT '',published INTEGER DEFAULT 0,revision INTEGER DEFAULT 0);
         CREATE TABLE IF NOT EXISTS orders(
           id INTEGER PRIMARY KEY, user INTEGER REFERENCES users(id), book TEXT REFERENCES books(id),
@@ -178,7 +178,7 @@ def details(row):
     if row["intro"] is not None:
         info["intro"] = row["intro"]
     titles = [item["title"] for item in chapters(row)] if row["published"] else []
-    free = 2 if info.get("status") == "В процессе" else 1
+    free = 2
     sale = (INSTRUCTIONS and len(titles)>free and row["price"]
             and all(len(documents().get(k,'')) for k in ('terms','privacy','consent')))
     return dict(info, price=row["price"], free=free, titles=titles, available=bool(sale),
@@ -197,8 +197,8 @@ def store_book(db, data, row, key):
                 status=data.get("status"),cover=photo(data.get('cover')) if data.get('cover') or key not in BOOKS else '')
     if meta['status'] not in ('Завершена','В процессе'):
         raise Invalid('Проверьте статус книги.')
-    free = 2 if meta['status']=='В процессе' else 1
-    if row and details(row).get('status')=='В процессе' and free==1 and price <= (row['price'] or 0):
+    free = 2
+    if row and details(row).get('status')=='В процессе' and meta['status']=='Завершена' and price <= (row['price'] or 0):
         raise Invalid("При завершении книги укажите цену выше цены подписки.")
     intro = string(data.get("intro",""),3000)
     items = data.get('chapters')
@@ -214,7 +214,7 @@ def store_book(db, data, row, key):
     published = data.get('published') is True
     count = sum(not c["draft"] for c in clean)
     if published and count<free and meta['status']=='Завершена':
-        raise Invalid("Опубликуйте первую главу.")
+        raise Invalid("Опубликуйте первые две главы.")
     if row and db.execute("SELECT id FROM orders WHERE book=? AND status IN ('paid','pending')",(key,)).fetchone():
         if not published or count<len(chapters(row)):
             raise Invalid("Нельзя закрыть доступ к заказанным главам.")

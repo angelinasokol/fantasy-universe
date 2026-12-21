@@ -24,6 +24,7 @@ def client():
         except HTTPError as exc:
             response = exc
         with response:
+            request.cookie = response.headers.get("Set-Cookie", "")
             raw = response.read()
             assert response.status == expected, (path, response.status, raw[:200])
             return json.loads(raw) if response.headers.get_content_type()=="application/json" else raw
@@ -70,6 +71,27 @@ class StoreTest(unittest.TestCase):
         self.reader('/api/verify',dict(token=code))
         self.reader('/api/verify',dict(token=code),400)
         self.reader('/api/login',self.creds)
+
+    def test_author_login(self):
+        self.assertIn(server.SESSION+"=",self.author.cookie)
+        self.assertNotIn("Max-Age",self.author.cookie)
+        self.assertTrue(self.author('/api/state')['admin'])
+        self.guest('/api/login',dict(email=server.ADMIN,password='invalid-password'),401)
+        self.guest('/api/orders',expected=401)
+        self.register()
+        self.assertFalse(self.reader('/api/state')['admin'])
+        self.reader('/api/orders',expected=403)
+        self.author('/api/logout',{})
+        self.assertFalse(self.author('/api/state')['admin'])
+        self.author('/api/orders',expected=401)
+
+    def test_expiry(self):
+        self.register()
+        with patch.object(server.time,'time',return_value=server.time.time()+8*3600+5):
+            self.assertFalse(self.author('/api/state')['admin'])
+            self.assertTrue(self.reader('/api/state')['user'])
+        with patch.object(server.time,'time',return_value=server.time.time()+24*3600+5):
+            self.assertFalse(self.reader('/api/state')['user'])
 
     def test_pages(self):
         for p in server.PAGES:

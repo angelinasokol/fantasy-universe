@@ -24,7 +24,7 @@ INSTRUCTIONS = os.environ.get("ORDER_INSTRUCTIONS", "").strip()
 SECURE = os.getenv("SECURE_COOKIE", "1") != "0"
 ADMIN = os.getenv("AUTHOR_EMAIL", "").strip().lower()
 GIFT_INSTRUCTIONS = os.getenv("GIFT_INSTRUCTIONS", "").strip()
-SESSION = "fantasy_session"
+SESSION = "fantasy_session_v2"
 COOKIE = "; HttpOnly; SameSite=Lax; Path=/" + ("; Secure" if SECURE else "")
 
 
@@ -285,8 +285,9 @@ def account_action(db, route, data, address, now, token):
             raise Invalid('Подтвердите почту. Для получения новой ссылки воспользуйтесь восстановлением пароля.',403)
         db.execute("DELETE FROM sessions WHERE expires<=? OR hash=?",(now,token))
         sid = secrets.token_urlsafe(32)
-        db.execute("INSERT INTO sessions VALUES(?,?,?)",(digest(sid),account['id'],now+604800))
-        return {"_cookie":SESSION+"="+sid+"; Max-Age=604800"+COOKIE}
+        lifetime = 8*3600 if account['admin'] else 24*3600
+        db.execute("INSERT INTO sessions VALUES(?,?,?)",(digest(sid),account['id'],now+lifetime))
+        return {"_cookie":SESSION+"="+sid+COOKIE}
     if route=='register':
         if data.get('consent')!='on' or not documents().get('privacy'):
             raise Invalid('Для регистрации требуется согласие и опубликованная политика.')

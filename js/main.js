@@ -188,9 +188,26 @@ function demoBooks() {
     status:i===4?'В процессе':'Завершена',published:true,chapters:b.chapters??sample,sample:!b.chapters}));
   return [...originals.filter(b=>!Object.hasOwn(edits,b.id)),...Object.values(edits)].filter(b=>!b.deleted);
 }
+// Portable previews forget the role on reload. Multi-page demos keep it only in this tab.
+const authorPreview=inline&&!!$('meta[name=author-preview]');
+const demoKey='universe:demo:'+location.pathname.replace(/[^/]*$/,'');
+let currentDemo=null;
+function setDemoUser(value){
+  currentDemo=value;
+  if(inline)return;
+  try{
+    if(value)sessionStorage.setItem(demoKey,'reader');
+    else sessionStorage.removeItem(demoKey);
+  }catch{throw Error('Разрешите хранение данных вкладки для демонстрации.')}
+}
+function demoUser(){
+  if(inline)return currentDemo;
+  try{return sessionStorage.getItem(demoKey)==='reader'?'Читатель · демонстрация':null}
+  catch{return null}
+}
 async function loadState(){
   if(demo){
-    const user=get('user'),admin=user==='Автор · демонстрация';
+    const user=demoUser(),admin=authorPreview&&user==='Автор · демонстрация';
     state={user,admin,orders:user?get('orders',[]):[],name:get(admin?'author-name':'name',admin?'Наталья':'Читатель')};
     books=demoBooks().map(b=>({...b,free:FREE_CHAPTERS,titles:b.chapters.filter(c=>!c.draft).map(c=>c.title),
       available:b.published&&b.chapters.filter(c=>!c.draft).length>FREE_CHAPTERS}));
@@ -205,10 +222,11 @@ async function loadState(){
 function layout(){
   const frame=$('.frame'),w=frame.clientWidth,h=frame.clientHeight;
   if(!w) return;
-  const count=Math.max(1,Math.round((h/w-941/1672)*1672/344));
+  const extra=h/w*1672-941;
+  const count=extra<=172?0:Math.round(extra/344);
   if(frame.dataset.n===String(count))return;
   frame.dataset.n=count;
-  frame.innerHTML='<span class="cap"></span>'+'<span class="band"></span>'.repeat(count*2)+'<span class="foot"></span>';
+  frame.innerHTML=!count?'':'<span class="cap"></span>'+'<span class="band"></span>'.repeat(count*2)+'<span class="foot"></span>';
 }
 new ResizeObserver(layout).observe($('.frame'));
 const nav=(p,t)=>a(p,t,{},'nav-item');
@@ -445,6 +463,8 @@ function destination(){
   return go(query.get('to')==='library'?'library':'account');
 }
 function loginPage(){
+  if(demo)return portal('Демонстрация',note('Это пример кабинета. Почта и пароль не нужны.')+
+    '<form data-kind="auth">'+submit(authorPreview?'Открыть демо автора':'Открыть демо читателя')+'</form>');
   const create=page==='register',reset=page==='recover',confirm=page==='verify';
   const next={id,to:query.get('to')||''};
   const token=query.get('token')||'';
@@ -452,10 +472,9 @@ function loginPage(){
   const addr='<label>Электронная почта<input type="email" name="email" required maxlength="254" autocomplete="email"></label>';
   const check=create?'<label><input type="checkbox" required name="consent">Согласие на обработку данных</label>'+a('consent','Условия обработки данных')+a('privacy','Политика конфиденциальности'):'';
   const caption=create?'Регистрация':reset?'Восстановление пароля':confirm?'Подтверждение почты':'Вход';
-  const demoNotice=demo?note('Демо без сбора паролей. Для проверки можно войти как читатель.'):'';
-  const button=demo?(reset?'Вернуться ко входу':'Войти как читатель'):confirm?'Подтвердить адрес':create?'Зарегистрироваться':reset?(token?'Сменить пароль':'Получить ссылку'):'Войти';
-  portal(caption,`${query.has('changed')?note('Пароль изменён. Войдите с новым паролем.'):''}${demoNotice}<form data-kind="auth">
-    ${demo||confirm?'':reset?(token?pass:addr):addr+pass+check}${submit(button)}
+  const button=confirm?'Подтвердить адрес':create?'Зарегистрироваться':reset?(token?'Сменить пароль':'Получить ссылку'):'Войти';
+  portal(caption,`${query.has('changed')?note('Пароль изменён. Войдите с новым паролем.'):''}<form data-kind="auth">
+    ${confirm?'':reset?(token?pass:addr):addr+pass+check}${submit(button)}
     </form><div class="gate-links">${!create?a('register','Регистрация',next):''}
     ${page!=='login'?a('login','Войти',next):a('recover','Забыли пароль?',next)}</div>`);
 }
@@ -469,12 +488,9 @@ function passwordForm(){
 function account(){
   if(state.temporary)return view('Смените временный пароль',passwordForm()+ctl('logout','Выйти'));
   if(!state.user){
-    const choices=demo
-      ?ctl('demo-reader','Войти как читатель','action')+(query.has('author')?ctl('demo-author','Войти как автор','action'):'')
-      :btn('login','Войти')+btn('register','Создать аккаунт');
-    portal('Личный кабинет',`<p>${demo?'Войдите, чтобы продолжить чтение. В демоверсии покупки сохраняются в этом браузере.':'Войдите, чтобы открыть свою библиотеку и продолжить чтение.'}</p>
-      <div class="portal-actions">${choices}</div>${demo?'':a('recover','Забыли пароль?')}`);
-    return;
+    if(demo)return loginPage();
+    return portal('Личный кабинет','<p>Войдите по почте и паролю, чтобы продолжить чтение.</p>'+
+      '<div class="portal-actions">'+btn('login','Войти')+btn('register','Создать аккаунт')+'</div>'+a('recover','Забыли пароль?'));
   }
   const last=publicBooks().filter(b=>b.titles.length&&saved(b.id).chapter!=null)
     .sort((a,b)=>(saved(b.id).time||0)-(saved(a.id).time||0))[0];
@@ -552,7 +568,7 @@ function checkout(){
     ${submit('Перейти к оплате')}
   </form>`;
   const actions=preview?note('Оплата в этом файле отключена.'):state.user?confirm:
-    '<div class="sign-order">'+btn('login','Войти и оформить',{id})+a('register','Создать аккаунт',{id})+'</div>';
+    '<div class="sign-order">'+btn('login','Войти и оформить',{id})+(demo?'':a('register','Создать аккаунт',{id}))+'</div>';
   view(unfinished(book)?'Подписка на книгу':'Оформление заказа',`
     <section class="invoice">
       <a class="order-art" href="${text(url('book',{id}))}">${artwork(book)}</a>
@@ -615,8 +631,9 @@ async function render(){
 }
 async function auth(data){
   if(demo){
-    if(page==='recover')return go('login');
-    put('user','Читатель · демонстрация');return destination();
+    setDemoUser(authorPreview?'Автор · демонстрация':'Читатель · демонстрация');
+    if(page==='account'||page==='admin')return render();
+    return destination();
   }
   const action=page==='recover'&&query.get('token')?'reset':page;
   const response=await api(action,{...data,token:query.get('token')||''});
@@ -651,16 +668,9 @@ async function handle(name,el){
     case 'toc':return chapterMenu(el);
     case 'gift':return coffee(books.find(b=>b.id===el.dataset.book),el);
     case 'back':return backwards();
-    case 'demo-reader':
-    case 'demo-author':
-      if(demo&&page==='account'){
-        put('user',name==='demo-reader'?'Читатель · демонстрация':'Автор · демонстрация');
-        await render();
-      }
-      break;
     case 'pay':if(demo&&!preview)demoStatus('paid');break;
     case 'fail':if(demo)demoStatus('failed');break;
-    case 'logout':if(!demo)await api('logout',{});put('user',null);go('index');break;
+    case 'logout':if(!demo)await api('logout',{});else setDemoUser(null);go('index');break;
     case 'clear':if(demo){put('orders',[]);books.forEach(b=>put(progress(b.id),{}));await render();}break;
     case 'prev-screen':turn(-1);break;
     case 'next-screen':turn(1);break;

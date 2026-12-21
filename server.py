@@ -83,8 +83,13 @@ def initialize():
         db.execute("UPDATE books SET published=1 WHERE revision=0 AND removed=0 AND manuscript=''")
 
 
+        db.execute("CREATE UNIQUE INDEX IF NOT EXISTS sole_author ON users(admin) WHERE admin=1")
+        if ADMIN and not re.fullmatch(r"[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}",ADMIN):
+            raise SystemExit("Проверьте почту автора.")
         secret = os.environ.get("AUTHOR_PASSWORD", "")
         if ADMIN and not db.execute("SELECT id FROM users WHERE admin=1").fetchone():
+            if db.execute("SELECT id FROM users WHERE email=?",(ADMIN,)).fetchone():
+                raise SystemExit("Почта автора уже принадлежит читателю. Выберите отдельный адрес.")
             if not 14 <= len(secret) <= 128:
                 raise SystemExit("Для первого запуска с автором задайте AUTHOR_PASSWORD (14–128 символов).")
             salt = secrets.token_bytes(16)
@@ -263,6 +268,8 @@ def account_action(db, route, data, address, now, token):
             password = string(data.get("password"),128)
             if len(password)<10:
                 raise Invalid('Минимум 10 символов.')
+            if len(password)<14 and db.execute("SELECT admin FROM users WHERE id=?",(uid,)).fetchone()[0]:
+                raise Invalid('Для автора нужно минимум 14 символов.')
             salt = secrets.token_bytes(16)
             db.execute("UPDATE users SET salt=?,password=? WHERE id=?",(salt,password_hash(password,salt),uid))
             db.execute("DELETE FROM sessions WHERE user=?",(uid,))
@@ -277,9 +284,9 @@ def account_action(db, route, data, address, now, token):
         password = string(data.get("password"),128)
         if len(password)<10:
             raise Invalid('Минимум 10 символов.')
-    if route=='login':
+    if route in ('login','author-login'):
         derived = password_hash(password,account["salt"] if account else bytes(16))
-        if not account or not hmac.compare_digest(account["password"],derived):
+        if not account or not hmac.compare_digest(account["password"],derived) or bool(account['admin']) != (route=='author-login'):
             raise Invalid("Проверьте почту или пароль.",401)
         if not account['verified']:
             raise Invalid('Подтвердите почту. Для получения новой ссылки воспользуйтесь восстановлением пароля.',403)
@@ -289,6 +296,8 @@ def account_action(db, route, data, address, now, token):
         db.execute("INSERT INTO sessions VALUES(?,?,?)",(digest(sid),account['id'],now+lifetime))
         return {"_cookie":SESSION+"="+sid+COOKIE}
     if route=='register':
+        if not db.execute('SELECT 1 FROM users WHERE admin=1').fetchone():
+            raise Invalid('Сначала необходимо настроить аккаунт автора.',503)
         if data.get('consent')!='on' or not documents().get('privacy'):
             raise Invalid('Для регистрации требуется согласие и опубликованная политика.')
         if account or email==ADMIN:
@@ -328,7 +337,7 @@ def dispatch(db, method, route, data, identity, address):
         rows = db.execute("SELECT * FROM books WHERE removed=0 AND (published=1 OR ?)",(admin,))
         return dict(books={x["id"]:details(x) for x in rows},documents=documents(),
                     user=user["email"] if user else None,name=user["name"] if user else '',
-                    admin=admin,temporary=temporary,orders=list(map(dict,orders)),instructions=INSTRUCTIONS if uid else "")
+                    gifts=bool(GIFT_INSTRUCTIONS),admin=admin,temporary=temporary,orders=list(map(dict,orders)),instructions=INSTRUCTIONS if uid else "")
     if method=="GET" and route=="chapter":
         if not row or not row["published"]:
             raise Invalid("Глава недоступна.",404)
@@ -345,7 +354,7 @@ def dispatch(db, method, route, data, identity, address):
             raise Invalid("Приём подарков пока не подключён.",409)
         amount = integer(data.get("amount"),150,2**53-1)
         return dict(amount=amount, instructions=GIFT_INSTRUCTIONS)
-    if method=="POST" and route in ("register","login","verify","reset","recover"):
+    if method=="POST" and route in ("register","login","author-login","verify","reset","recover"):
         return account_action(db,route,data,address,now,token)
     if method=="POST" and route=="logout":
         db.execute("DELETE FROM sessions WHERE hash=?",(token,))

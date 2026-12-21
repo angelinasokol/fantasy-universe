@@ -2,8 +2,7 @@
 
 const $ = selector => document.querySelector(selector);
 const root = $('#content');
-const demo = !$('meta[name=store-api]');
-const preview=!!window.privatePreview;
+const connected=!!$('meta[name=store-api]');
 const inline = !!$('meta[name=portable]');
 const text = value => String(value ?? '').replace(/[&<>"']/g, c =>
   ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'})[c]);
@@ -35,8 +34,9 @@ const owned=b=>state.orders.some(o=>o.book===b.id&&o.status==='paid');
 const rate=b=>owned(b)?'В библиотеке':!b.price?'Скоро':(unfinished(b)?'По подписке · ':'')+money(b.price);
 const accessTerms=b=>'<div class="offer">'+
   (unfinished(b)&&!owned(b)?'<p>Подписка оплачивается один раз. После завершения книга подорожает, но все главы останутся у вас без доплаты.</p>':'')+
-  '<p>Читайте на сайте в личной библиотеке. Скачивание недоступно.</p></div>';
+  '<div class="reading-tip"><svg aria-hidden="true" width="30" height="36" viewBox="0 0 30 36" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M5 3h20v30l-10-7-10 7z"/><path d="m15 8 1.5 4 4 1.5-4 1.5-1.5 4-1.5-4-4-1.5 4-1.5z"/></svg><div><strong>Вы можете читать книгу прямо на сайте.</strong><p>Читалка запомнит, где вы остановились. Откройте книгу в этом же браузере, чтобы продолжить с того же места.</p></div></div></div>';
 function priceTag(b){
+  if(!b.price)return '';
   const showPrice=b.price&&!owned(b);
   const title=showPrice?money(b.price):rate(b);
   const target=owned(b)?'read':b.available?'checkout':'book';
@@ -45,7 +45,7 @@ function priceTag(b){
     '<strong>'+text(title)+'</strong></a>';
 }
 const cup='<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M3 9h14v4a7 7 0 0 1-14 0zM17 10h2a3 3 0 0 1 0 6h-3M2 22h17M7 6c2-2-2-3 0-5M12 6c2-2-2-3 0-5"/></svg>';
-const gift=b=>'<button class="coffee" data-do="gift" data-book="'+text(b.id)+'" aria-label="Наградить книгу «'+text(b.title)+'»">'+cup+'На кофе автору</button>';
+const gift=b=>!state.gifts?'':'<button class="coffee" data-do="gift" data-book="'+text(b.id)+'" aria-label="Наградить книгу «'+text(b.title)+'»">'+cup+'На кофе автору</button>';
 function popup(title,body,trigger){
   const dialog=document.createElement('dialog');
   dialog.className='popover';
@@ -70,7 +70,7 @@ function coffee(b,trigger){
       <small id="minimum">Можно указать любую сумму от 150 ₽</small>
       ${submit('Подарить 150 ₽')}
       <div role="status"></div>
-      <small>${demo?'Демоверсия · без списания денег':'Подарок не открывает платные главы.'}</small>
+      <small>Подарок не открывает платные главы.</small>
     </form>`,trigger);
   d.classList.add('present');
   d.querySelector('h2').insertAdjacentHTML('beforebegin','<div class="cup-mark">'+cup+'</div>');
@@ -85,12 +85,6 @@ function coffee(b,trigger){
     const amount=form.elements.amount.valueAsNumber;
     form.querySelector('button').disabled=true;
     try{
-      if(demo){
-        form.innerHTML='<p class="gift-preview">Подарок на '+text(money(amount))+' выбран.</p><p>Это пример. Деньги не списаны, подарок не отправлен.</p><button type="button" class="action">Готово</button>';
-        form.querySelector('button').onclick=()=>d.close();
-        form.querySelector('button').focus();
-        return;
-      }
       const data=await api('gift',{book:b.id,amount});
       if(form.elements.amount.valueAsNumber===amount)out.textContent=money(amount)+' · '+data.instructions;
     }catch(error){out.textContent=error.message}
@@ -135,43 +129,6 @@ function artwork(b){
 }
 const progress=id=>'reading:'+(state.user||'guest')+':'+id;
 const saved=id=>get(progress(id),{});
-const sample = [
-  {title:'Дверь в библиотеке',body:`В среду, за пять минут до открытия, Ася обнаружила в библиотеке лишнюю дверь. Ещё вчера на этом месте стоял шкаф с атласами. Ася помнила это совершенно точно. Она сама убрала на верхнюю полку последний том и зацепилась рукавом за торчащий гвоздь.
-
-Гвоздь остался. На нём висела записка.
-
-«Пожалуйста, верните море до четверга».
-
-Ася перевернула листок. На обороте стоял библиотечный штамп, а в графе «Выдано на дом» её собственным почерком было выведено имя дедушки.
-
-— Вот ты где, — пробормотала она.
-
-Всё лето они искали дедушкин читательский билет. Перетряхнули пальто, разобрали старый письменный стол, даже заглянули в сахарницу, где дедушка хранил всё, что боялся потерять. После его отъезда на север билет исчез вместе с последней открыткой.
-
-За дверью закричали чайки. По полу к Асиным туфлям покатилась маленькая белая ракушка.
-
-Библиотечные часы пробили девять. Ася повернула ключ, и в читальный зал хлынул тёплый солёный ветер.`},
-  {title:'Карта залива',body:`Прямо за порогом начинался деревянный причал. Под ним покачивалась лодка с облупившейся голубой полосой. На носу, там, где обычно пишут название, белела знакомая надпись «Книги сдавать до семи».
-
-Ася ступила в лодку. На скамье лежал дедушкин билет, сложенный вчетверо. Стоило развернуть его, как по бумаге побежали тонкие синие линии. Показался берег, старый маяк и три крошечных островка.
-
-В детстве дедушка рисовал ей такие карты на салфетках. Крестиком всегда отмечал место, где спрятан клад. Обычно это была карамелька в кармане её же куртки.
-
-На этот раз крестик двигался. Он пересёк залив и замер у самого маяка.
-
-— Подождите! — крикнула Ася, хотя вокруг не было ни души.
-
-И тут на маяке вспыхнул свет. Два коротких сигнала, один длинный. Так дедушка звал её домой, когда на даче темнело и пора было ужинать.
-
-Ася отвязала лодку. Теперь она знала, кого искать на другом берегу.`},
-  {title:'Смотритель',body:`У подножия маяка пахло яблочным пирогом. На ступеньке сидел дедушка и терпеливо распутывал длинную нитку от воздушного змея.
-
-— Я знал, что ты найдёшь билет, — сказал он. — Придержи-ка хвост.
-
-Над башней поднялся синий бумажный змей. За ним потянулось море. Оно складывалось по линиям карты, пока весь залив не уместился у Аси на ладони.
-
-До закрытия библиотеки оставалось ещё полчаса. Они успели вернуть атлас на полку, заварить чай и разделить пирог. А белую ракушку Ася оставила на столе. Иногда, когда в читальном зале становилось совсем тихо, в ней слышался плеск вёсел.`}
-];
 let state={}, books=[], page, query, id, book, order, version=0, editorData;
 async function api(path, body) {
   const response=await fetch('/api/'+path,body?{
@@ -182,38 +139,14 @@ async function api(path, body) {
   if(!response.ok)throw Error(data.error||'Ошибка запроса');
   return data;
 }
-function demoBooks() {
-  const edits=get('drafts',{});
-  const originals=(window.privatePreview||catalog).map((b,i)=>({...b,age:b.age||'',price:199,free:FREE_CHAPTERS,position:i+1,
-    status:i===4?'В процессе':'Завершена',published:true,chapters:b.chapters??sample,sample:!b.chapters}));
-  return [...originals.filter(b=>!Object.hasOwn(edits,b.id)),...Object.values(edits)].filter(b=>!b.deleted);
-}
-// Portable previews forget the role on reload. Multi-page demos keep it only in this tab.
-const authorPreview=inline&&!!$('meta[name=author-preview]');
-const demoKey='universe:demo:'+location.pathname.replace(/[^/]*$/,'');
-let currentDemo=null;
-function setDemoUser(value){
-  currentDemo=value;
-  if(inline)return;
-  try{
-    if(value)sessionStorage.setItem(demoKey,'reader');
-    else sessionStorage.removeItem(demoKey);
-  }catch{throw Error('Разрешите хранение данных вкладки для демонстрации.')}
-}
-function demoUser(){
-  if(inline)return currentDemo;
-  try{return sessionStorage.getItem(demoKey)==='reader'?'Читатель · демонстрация':null}
-  catch{return null}
-}
 async function loadState(){
-  if(demo){
-    const user=demoUser(),admin=authorPreview&&user==='Автор · демонстрация';
-    state={user,admin,orders:user?get('orders',[]):[],name:get(admin?'author-name':'name',admin?'Наталья':'Читатель')};
-    books=demoBooks().map(b=>({...b,free:FREE_CHAPTERS,titles:b.chapters.filter(c=>!c.draft).map(c=>c.title),
-      available:b.published&&b.chapters.filter(c=>!c.draft).length>FREE_CHAPTERS}));
-  }else{
+  if(connected){
     state=await api('state');
     books=Object.entries(state.books).map(([id,b])=>({...catalog.find(x=>x.id===id),...b,id}));
+  }else{
+    state={user:null,admin:false,orders:[]};
+    books=catalog.map((b,i)=>({...b,position:i+1,status:b.id==='not-last'?'В процессе':'Завершена',
+      published:true,available:false,titles:[],free:FREE_CHAPTERS}));
   }
   books.sort((a,b)=>a.position-b.position);
   book=books.find(b=>b.id===id);
@@ -238,7 +171,7 @@ function chrome(){
     <img src="${img('menu')}" alt=""><span>Меню</span></a>`}`;
   const footer=$('#footer');
   footer.hidden=page!=='index';
-  footer.innerHTML=footer.hidden?'':nav('author','Об авторе')+nav('books','Все книги')+nav('account','Личный кабинет')+
+  footer.innerHTML=footer.hidden?'':nav('author','Об авторе')+nav('books','Все книги')+(connected?nav('account','Личный кабинет'):'')+
     nav('terms','Оферта')+nav('privacy','Конфиденциальность')+nav('consent','Согласие')+
     '<small>© 2026 Наталья Маменишкис</small>';
 }
@@ -282,7 +215,7 @@ function home(){
 }
 function menuPage(){
   view('Меню','<nav class="navigation" aria-label="Разделы сайта">'+
-    btn('books','Все книги')+btn('author','Об авторе')+btn('account','Личный кабинет')+
+    btn('books','Все книги')+btn('author','Об авторе')+(connected?btn('account','Личный кабинет'):'')+
     '</nav>',null);
   root.classList.add('menu-screen');
 }
@@ -326,7 +259,7 @@ function buy(){
 }
 function bookPage(){
   const hasText=book.titles.length>0;
-  const label=readable()?(saved(id).chapter!=null?'Продолжить чтение':'Читать книгу'):book.titles.length>1?'Читать две главы бесплатно':'Читать 1-ю главу бесплатно';
+  const label=saved(id).chapter!=null?'Продолжить чтение':readable()?'Читать книгу':book.titles.length>1?'Читать две главы бесплатно':'Читать 1-ю главу бесплатно';
   const info=[book.genre,book.age,unfinished(book)?'В процессе':''].filter(Boolean).join(' · ');
   document.title=book.title+' — Наталья Маменишкис';
   root.className='inner showcase';
@@ -339,9 +272,9 @@ function bookPage(){
         ${info?'<p class="genre">'+text(info)+'</p>':''}
         <div class="engraving" aria-hidden="true"></div>
         ${book.intro?'<p class="synopsis">'+text(book.intro)+'</p>':''}
-        ${accessTerms(book)}
+        ${hasText?accessTerms(book):''}
         <div class="purchase">
-          ${hasText?btn('read',label,readable()?{id}:{id,n:0}):''}
+          ${hasText?btn('read',label,{id}):''}
           ${buy()}
           ${gift(book)}
         </div>
@@ -349,7 +282,7 @@ function bookPage(){
     </article>`;
 }
 let activeChapter=null;
-const readable=()=>paid()||(!demo&&state.admin);
+const readable=()=>paid()||(state.admin);
 const titleAt=i=>book.titles[i]||'';
 function contents(){
   location.replace(book.titles.length?url('read',{id,toc:1}):url('book',{id}));
@@ -363,7 +296,7 @@ async function reader(){
   const n=Number(query.get('n')??Math.min(saved(id).chapter||0,limit-1));
   if(!Number.isInteger(n)||n<0||n>=limit)return go('book',{id});
   const ticket=version, old=saved(id);
-  const ch=demo?book.chapters.filter(c=>!c.draft)[n]:await api('chapter?book='+encodeURIComponent(id)+'&index='+n);
+  const ch=await api('chapter?book='+encodeURIComponent(id)+'&index='+n);
   if(version!==ticket)return;
   document.title=titleAt(n)+' — '+book.title;
   const last=n+1===limit;
@@ -377,7 +310,7 @@ async function reader(){
     </nav>
     <div class="paper" tabindex="0" aria-label="Текст книги">
       <article class="leaf">
-        <p class="chapter-number">${demo&&book.sample?'Демотекст · ':''}Глава ${n+1} из ${book.titles.length}</p>
+        <p class="chapter-number">Глава ${n+1} из ${book.titles.length}</p>
         <h1>${text(titleAt(n))}</h1>
         <div class="prose">${format(ch.body??ch.text,ch.photos)}</div>
         <section class="chapter-end">
@@ -463,20 +396,20 @@ function destination(){
   return go(query.get('to')==='library'?'library':'account');
 }
 function loginPage(){
-  if(demo)return portal('Демонстрация',note('Это пример кабинета. Почта и пароль не нужны.')+
-    '<form data-kind="auth">'+submit(authorPreview?'Открыть демо автора':'Открыть демо читателя')+'</form>');
+  const writer=page==='writer';
   const create=page==='register',reset=page==='recover',confirm=page==='verify';
   const next={id,to:query.get('to')||''};
   const token=query.get('token')||'';
-  const pass='<label>Пароль<input required type="password" minlength="10" maxlength="128" name="password" autocomplete="'+(create||reset?'new-password':'current-password')+'" placeholder="От 10 символов"></label>';
+  const min=reset?14:10;
+  const pass='<label>Пароль<input required type="password" minlength="'+min+'"  maxlength="128" name="password" autocomplete="'+(create||reset?'new-password':'current-password')+'" placeholder="От '+min+' символов"></label>';
   const addr='<label>Электронная почта<input type="email" name="email" required maxlength="254" autocomplete="email"></label>';
   const check=create?'<label><input type="checkbox" required name="consent">Согласие на обработку данных</label>'+a('consent','Условия обработки данных')+a('privacy','Политика конфиденциальности'):'';
-  const caption=create?'Регистрация':reset?'Восстановление пароля':confirm?'Подтверждение почты':'Вход';
+  const caption=writer?'Вход автора':create?'Регистрация':reset?'Восстановление пароля':confirm?'Подтверждение почты':'Вход читателя';
   const button=confirm?'Подтвердить адрес':create?'Зарегистрироваться':reset?(token?'Сменить пароль':'Получить ссылку'):'Войти';
   portal(caption,`${query.has('changed')?note('Пароль изменён. Войдите с новым паролем.'):''}<form data-kind="auth">
     ${confirm?'':reset?(token?pass:addr):addr+pass+check}${submit(button)}
-    </form><div class="gate-links">${!create?a('register','Регистрация',next):''}
-    ${page!=='login'?a('login','Войти',next):a('recover','Забыли пароль?',next)}</div>`);
+    </form><div class="gate-links">${!create&&!writer?a('register','Регистрация',next):''}
+    ${writer?a('recover','Забыли пароль?'):page!=='login'?a('login','Войти',next):a('recover','Забыли пароль?',next)}</div>`);
 }
 function passwordForm(){
   return `<form data-kind="password">
@@ -488,14 +421,13 @@ function passwordForm(){
 function account(){
   if(state.temporary)return view('Смените временный пароль',passwordForm()+ctl('logout','Выйти'));
   if(!state.user){
-    if(demo)return loginPage();
     return portal('Личный кабинет','<p>Войдите по почте и паролю, чтобы продолжить чтение.</p>'+
-      '<div class="portal-actions">'+btn('login','Войти')+btn('register','Создать аккаунт')+'</div>'+a('recover','Забыли пароль?'));
+      '<div class="portal-actions">'+btn('login','Вход читателя')+btn('register','Создать аккаунт')+'</div>'+a('writer','Вход автора'));
   }
   const last=publicBooks().filter(b=>b.titles.length&&saved(b.id).chapter!=null)
     .sort((a,b)=>(saved(b.id).time||0)-(saved(a.id).time||0))[0];
   const mark=last&&saved(last.id);
-  const access=last&&((state.admin&&!demo)||state.orders.some(o=>o.book===last.id&&o.status==='paid'));
+  const access=last&&((state.admin)||state.orders.some(o=>o.book===last.id&&o.status==='paid'));
   const resume=last&&mark.chapter<(access?last.titles.length:last.free);
   const feature=resume?`<a class="reading-now" href="${url('read',{id:last.id})}">
     ${artwork(last)}<span class="resume-copy"><strong class="silver">${text(last.title)}</strong>
@@ -543,7 +475,7 @@ function settings(){
     <label>Тема чтения<select name="theme"><option value="light">Светлая</option><option value="dark" ${get('light',true)?'':'selected'}>Тёмная</option></select></label>
     <label>Размер шрифта<input type="number" name="size" min="16" max="34" value="${Number(get('font',23))}"></label>
     ${submit('Сохранить настройки')}</form></section>
-    ${demo?'':'<section><h2>Пароль</h2>'+passwordForm()+'</section>'}</div>`,'account','Личный кабинет');
+    <section><h2>Пароль</h2>${passwordForm()}</section></div>`,'account','Личный кабинет');
 }
 
 function library(){
@@ -557,7 +489,7 @@ function library(){
       (ok?(saved(b.id).chapter!=null?'Продолжить':'Читать'):statusName(o.status))+'</a>';
   }).join('');
   view('Моя библиотека',(list||'<p>У вас пока нет приобретённых книг.</p>')+
-    '<div class="controls">'+btn('books','Все книги')+(demo&&list?ctl('clear','Сбросить тестовые покупки'):'')+'</div>','account','Личный кабинет');
+    '<div class="controls">'+btn('books','Все книги')+'</div>','account','Личный кабинет');
 }
 const statusName=status=>({paid:'Оплата подтверждена',pending:'Ожидает оплаты',failed:'Оплата не прошла',refunded:'Платёж возвращён'})[status]||'Заказ не найден';
 function checkout(){
@@ -567,8 +499,8 @@ function checkout(){
     <label class="agreement"><input type="checkbox" name="accepted" required><span>Принимаю условия ${a('terms','оферты')}</span></label>
     ${submit('Перейти к оплате')}
   </form>`;
-  const actions=preview?note('Оплата в этом файле отключена.'):state.user?confirm:
-    '<div class="sign-order">'+btn('login','Войти и оформить',{id})+(demo?'':a('register','Создать аккаунт',{id}))+'</div>';
+  const actions=state.user?confirm:
+    '<div class="sign-order">'+btn('login','Войти и оформить',{id})+a('register','Создать аккаунт',{id})+'</div>';
   view(unfinished(book)?'Подписка на книгу':'Оформление заказа',`
     <section class="invoice">
       <a class="order-art" href="${text(url('book',{id}))}">${artwork(book)}</a>
@@ -579,7 +511,7 @@ function checkout(){
         ${accessTerms(book)}
         <div class="total"><span>К оплате</span><strong>${money(book.price)}</strong></div>
         ${actions}
-        <p class="payment-note">${demo||state.local?'Тестовый заказ · без списания денег':'После подтверждения оплаты книга появится в библиотеке.'}</p>
+        <p class="payment-note">После подтверждения оплаты книга появится в библиотеке.</p>
       </div>
     </section>`,null);
   root.classList.add('checkout');
@@ -588,8 +520,7 @@ function payment(){
   if(!order)return checkout();
   if(order.status!=='pending')return result();
   const labels='Заказ №'+order.id+' · «'+book.title+'» · '+money(order.price);
-  view('Оплата',`<p>${text(labels)}</p>`+(demo?note('Демонстрация оплаты без списания денег.')+
-    '<div class="controls">'+ctl('pay','Подтвердить тестовую оплату','action')+ctl('fail','Отменить заказ')+'</div>':
+  view('Оплата',`<p>${text(labels)}</p>`+(
     '<p class="prose">'+text(state.instructions)+'</p>'+btn('result','Проверить оплату',{id}))+
     '<div class="controls">'+a('library','Моя библиотека')+'</div>','books','Все книги');
 }
@@ -597,18 +528,17 @@ function result(){
   if(!order)return checkout();
   const pending=order.status==='pending';
   view(statusName(order.status),'<p>«'+text(book.title)+'» · '+money(order.price)+'</p>'+
-    (demo?note('Тестовый заказ. Списаний нет.'):pending?note('Доступ откроется после проверки платежа автором.'):'')+
+    (pending?note('Доступ откроется после проверки платежа автором.'):'')+
     '<div class="controls">'+(paid()?btn('read','Читать',{id}):pending?btn('payment','К заказу',{id}):btn('checkout','Оформить заново',{id}))+a('library','Моя библиотека')+'</div>','books','Все книги');
 }
 const legal={terms:'Публичная оферта',privacy:'Политика конфиденциальности',consent:'Согласие на обработку персональных данных'};
 function legalPage(){
   const copy=state.documents?.[page];
-  view(legal[page],copy?'<div class="prose">'+text(copy)+'</div>':note('Документ ожидает утверждения автором. Реальные продажи по этой версии не ведутся.')+
-    (demo?'<p>В демоверсии заказы, имя и настройки сохраняются только в вашем браузере. Данные банковских карт не запрашиваются.</p>':''),
+  view(legal[page],copy?'<div class="prose">'+text(copy)+'</div>':note('Документ ожидает утверждения автором.'),
     'menu','Меню');
 }
 const pages={index:home,menu:menuPage,books:allBooks,author:authorPage,book:bookPage,contents,read:reader,library,account,settings,
-  login:loginPage,register:loginPage,recover:loginPage,verify:loginPage,checkout,payment,result,
+  writer:loginPage,login:loginPage,register:loginPage,recover:loginPage,verify:loginPage,checkout,payment,result,
   privacy:legalPage,terms:legalPage,consent:legalPage,admin:adminPage,edit:editPage,orders:ordersPage,
   delete:deletePage,review:reviewPage};
 async function render(){
@@ -620,25 +550,26 @@ async function render(){
     await loadState();
     if(serial!==version)return;
     chrome();window.scrollTo(0,0);
+    if(!connected&&!['index','menu','books','book','author','terms','privacy','consent'].includes(page)){
+      return portal('Личный кабинет','<p>Вход и регистрация пока недоступны. Книги и аннотации можно посмотреть в каталоге.</p>'+btn('books','Все книги'));
+    }
     if(state.temporary&&page!=='account')return go('account');
     if(!Object.hasOwn(pages,page)||(['book','read','contents','checkout','payment','result'].includes(page)&&(!book||(!book.published&&!paid()))))
       return view('Страница недоступна',btn('books','Все книги'));
-    if(['admin','edit','orders','delete','review'].includes(page)&&!state.admin)return account();
+    if(['admin','edit','orders','delete','review'].includes(page)&&!state.admin)
+      return state.user?view('Доступ только для автора',btn('account','Мой кабинет')):go('writer');
+    if(page==='writer'&&state.user)return state.admin?go('admin'):view('Вы вошли как читатель',ctl('logout','Выйти из аккаунта','action'));
     await pages[page]();
     layout();
   } catch(e){view('Не удалось открыть страницу',btn('index','На главную'));showError(e);}
   finally{if(serial===version)returnLinks();}
 }
 async function auth(data){
-  if(demo){
-    setDemoUser(authorPreview?'Автор · демонстрация':'Читатель · демонстрация');
-    if(page==='account'||page==='admin')return render();
-    return destination();
-  }
-  const action=page==='recover'&&query.get('token')?'reset':page;
+  const action=page==='writer'?'author-login':page==='recover'&&query.get('token')?'reset':page;
   const response=await api(action,{...data,token:query.get('token')||''});
+  if(action==='author-login')return go('admin');
   if(response.sent)return view('Проверьте почту',(state.local?'<p>Скопируйте ссылку из окна локального сервера в браузер.</p>':'<p>Если адрес доступен, на него придёт письмо со ссылкой.</p>')+a('login','Вернуться ко входу'));
-  if(action==='verify'||action==='reset')return go('login');
+  if(action==='verify'||action==='reset')return go('account');
   destination();
 }
 async function formAction(form){
@@ -648,30 +579,25 @@ async function formAction(form){
     case 'password':
       if(data.new!==data.again)throw Error('Пароли не совпадают.');
       await api('password',{old:data.old,new:data.new});
-      return go('login',{changed:1});
+      return go(state.admin||state.temporary?'writer':'login',{changed:1});
     case 'profile':
-      if(!demo)await api('profile',{name:data.name});
-      put(state.admin?'author-name':'name',data.name);put('font',Number(data.size));put('light',data.theme==='light');
+      await api('profile',{name:data.name});
+      put('font',Number(data.size));put('light',data.theme==='light');
       if(!$('#success'))form.insertAdjacentHTML('beforeend','<p id="success" role="status">Настройки сохранены</p>');
       return;
     case 'order':
-      if(preview||!book?.available||!state.user||paid())return bookPage();
-      if(demo)put('orders',[{book:id,price:book.price,status:'pending',id:Date.now().toString().slice(-6)},...state.orders.filter(o=>o.book!==id)]);
-      else await api('order',{book:id,price:book.price,accepted:data.accepted==='on'});
+      if(!book?.available||!state.user||paid())return bookPage();
+      await api('order',{book:id,price:book.price,accepted:data.accepted==='on'});
       return go('payment',{id});
     case 'save':return saveBook();
   }
 }
-function demoStatus(status){put('orders',state.orders.map(o=>o.book===id?{...o,status}:o));go('result',{id});}
 async function handle(name,el){
   switch(name){
     case 'toc':return chapterMenu(el);
     case 'gift':return coffee(books.find(b=>b.id===el.dataset.book),el);
     case 'back':return backwards();
-    case 'pay':if(demo&&!preview)demoStatus('paid');break;
-    case 'fail':if(demo)demoStatus('failed');break;
-    case 'logout':if(!demo)await api('logout',{});else setDemoUser(null);go('index');break;
-    case 'clear':if(demo){put('orders',[]);books.forEach(b=>put(progress(b.id),{}));await render();}break;
+    case 'logout':await api('logout',{});go('index');break;
     case 'prev-screen':turn(-1);break;
     case 'next-screen':turn(1);break;
     case 'focus':{
@@ -737,7 +663,7 @@ function syncChapters(){
   });
 }
 async function editPage(){
-  const raw=id?(demo?book:await api('edit?book='+encodeURIComponent(id))):{};
+  const raw=id?(await api('edit?book='+encodeURIComponent(id))):{};
   if(!raw)throw Error('Книга не найдена.');
   editorData=structuredClone({...book,...raw,chapters:raw.chapters??[]});
   const b=editorData;chapterIndex=0;
@@ -805,16 +731,8 @@ async function saveBook(){
   if(b.published && !unfinished(b) && b.chapters.filter(c=>!c.draft).length<b.free)throw Error('Опубликуйте первые две главы.');
   if(book&&unfinished(book)&&!unfinished(b)&&b.price<=book.price)throw Error('При завершении книги укажите цену выше цены подписки.');
 
-  if(demo){
-    if(state.orders.some(o=>o.book===id&&['pending','paid'].includes(o.status)) &&
-       (!b.published||b.chapters.filter(c=>!c.draft).length<book.titles.length))
-      throw Error('Нельзя закрыть доступ к заказанным главам.');
-    b.sample=b.chapters.some(c=>sample.some(s=>s.body===c.body));
-    put('drafts',{...get('drafts',{}),[b.id]:b});
-  }else {
-    if(new Blob([JSON.stringify(b)]).size>8000000)throw Error('Книга с иллюстрациями превышает 8 МБ. Уменьшите изображения.');
-    await api('store-book',b);
-  }
+  if(new Blob([JSON.stringify(b)]).size>8000000)throw Error('Книга с иллюстрациями превышает 8 МБ. Уменьшите изображения.');
+  await api('store-book',b);
   go('admin');
 }
 function deletePage(){
@@ -822,7 +740,7 @@ function deletePage(){
   view('Удалить книгу?', '<p>«'+text(book.title)+'». Это действие удалит книгу и все главы.</p><div class="controls">'+
     ctl('delete','Удалить','action')+a('edit','Отмена',{id})+'</div>','admin','Кабинет автора');
 }
-async function getOrders(){return demo?state.orders:(await api('orders')).orders;}
+async function getOrders(){return (await api('orders')).orders;}
 async function ordersPage(){
   const orders=await getOrders();
   view('Заказы и доступы',orders.map(o=>'<a class="entry" href="'+url('review',{order:o.id})+'"><span>№'+o.id+' · '+text(books.find(b=>b.id===o.book)?.title)+' · '+money(o.price)+'</span>'+statusName(o.status)+'</a>').join('')||'<p>Заказов пока нет.</p>','admin','Кабинет автора');
@@ -830,8 +748,8 @@ async function ordersPage(){
 async function reviewPage(){
   const o=(await getOrders()).find(o=>String(o.id)===query.get('order'));
   if(!o)throw Error('Заказ не найден.');
-  view('Заказ №'+o.id,'<p>'+text(o.email||'Тестовый читатель')+' · '+text(books.find(b=>b.id===o.book)?.title)+' · '+money(o.price)+'</p><p>'+statusName(o.status)+'</p>'+
-    (o.status==='pending'?note(state.local?'Тестовое подтверждение открывает доступ без оплаты.':'Проверьте поступление средств до открытия доступа.')+ctl('approve','Подтвердить оплату','action')+' '+ctl('failed','Отметить отказ'):
+  view('Заказ №'+o.id,'<p>'+text(o.email||'Читатель')+' · '+text(books.find(b=>b.id===o.book)?.title)+' · '+money(o.price)+'</p><p>'+statusName(o.status)+'</p>'+
+    (o.status==='pending'?note('Проверьте поступление средств до открытия доступа.')+ctl('approve','Подтвердить оплату','action')+' '+ctl('failed','Отметить отказ'):
     o.status==='paid'?note('Отметка о возврате закрывает доступ. Перевод средств выполняется отдельно.')+ctl('refunded','Зафиксировать выполненный возврат'):''),
     'orders','Заказы');
 }
@@ -840,16 +758,12 @@ async function adminAction(name,el){
   if(name==='cover-tab'||name==='chapters-tab')return showEditorTab(name==='chapters-tab');
   if(name==='undo'){syncChapters();editorData.chapters.splice(removed.i,0,removed.item);chapterIndex=removed.i;el.remove();chapterFields();return;}
   if(name==='delete'){
-    if(demo){
-      if(state.orders.some(o=>o.book===id))throw Error('У книги есть заказы.');
-      put('drafts',{...get('drafts',{}),[id]:{deleted:true}});
-    }else await api('delete',{book:id,revision:book.revision});
+    await api('delete',{book:id,revision:book.revision});
     return go('admin');
   }
   if(['approve','refunded','failed'].includes(name)){
     const orderId=query.get('order');
-    if(demo)put('orders',state.orders.map(o=>String(o.id)===orderId?{...o,status:name==='approve'?'paid':name}:o));
-    else await api(name,{id:orderId});
+    await api(name,{id:orderId});
     return go('orders');
   }
   syncChapters();

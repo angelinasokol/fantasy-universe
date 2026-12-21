@@ -52,7 +52,7 @@ class StoreTest(unittest.TestCase):
 
         self.guest, self.reader, self.author = client(),client(),client()
         self.creds = dict(email='reader@example.test', password=self.password)
-        self.author('/api/login',dict(email=server.ADMIN,password=self.password))
+        self.author('/api/author-login',dict(email=server.ADMIN,password=self.password))
         self.data = dict(id='meteorite',free=1,price=230,revision=0,intro='Проверка',position=1,
                          title='Метеорит',status='Завершена',published=True,
                          chapters=[dict(title='Начало',body='Привет!',draft=False),
@@ -84,6 +84,16 @@ class StoreTest(unittest.TestCase):
         self.author('/api/logout',{})
         self.assertFalse(self.author('/api/state')['admin'])
         self.author('/api/orders',expected=401)
+
+    def test_separate_logins(self):
+        self.guest('/api/login',dict(email=server.ADMIN,password=self.password),401)
+        self.register()
+        self.guest('/api/author-login',self.creds,401)
+        self.assertFalse(self.guest('/api/state')['admin'])
+        self.reader('/api/orders',expected=403)
+        server.initialize()
+        self.assertTrue(self.author('/api/state')['admin'])
+        self.assertEqual(self.reader('/api/state')['user'],self.creds['email'])
 
     def test_expiry(self):
         self.register()
@@ -150,8 +160,8 @@ class StoreTest(unittest.TestCase):
         new = secrets.token_urlsafe(24)
         self.author('/api/password',dict(old=self.password,new=new))
         self.assertIsNone(self.author('/api/state')['user'])
-        self.author('/api/login',dict(email=server.ADMIN,password=self.password),401)
-        self.author('/api/login',dict(email=server.ADMIN,password=new))
+        self.author('/api/author-login',dict(email=server.ADMIN,password=self.password),401)
+        self.author('/api/author-login',dict(email=server.ADMIN,password=new))
         self.assertTrue(self.author('/api/state')['admin'])
 
     def test_two_free_chapters(self):

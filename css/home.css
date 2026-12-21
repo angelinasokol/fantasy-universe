@@ -19,13 +19,10 @@ h2{font-size:clamp(28px,2.7vw,50px)}
 h3{font-size:clamp(24px,2.2vw,38px)}
 .page { position:relative; isolation:isolate; overflow:clip; min-height:max(100svh,56.3vw); display:flex; flex-direction:column; }
 .frame { position:absolute; inset:0; z-index:-1; display:flex; flex-direction:column; pointer-events:none; }
-.frame{background:var(--sky) center top / 100% 100% no-repeat;overflow:hidden}
-.frame[data-n]:not([data-n="0"]){background:none}
-.frame span{display:block;flex:1 1 0;background:var(--sky) center top / 100% auto no-repeat}
-.frame .cap{flex:0 0 auto;aspect-ratio:1672/650}
-.frame .foot{flex:0 0 auto;aspect-ratio:1672/291;background-position:center bottom}
-/* Extend only the straight section of the arch, between source rows 478 and 650. */
-.frame .band{background-size:100% 547.093023%;background-position:center 62.158648%}
+.frame span{ display:block; flex:1 1 0; background:var(--sky) center bottom / 100% auto no-repeat; }
+.frame .cap { flex:0 0 42.464vw; background-position:center top; }
+.frame .foot { flex:0 0 13.816vw; }
+.frame .band { background-size:100% 546%; background-position:50% 70%; }
 .frame .band:nth-child(even){transform:scaleY(-1)}
 header { height:17.2vw; position: relative; }
 .brand { display:block; height:100%; width:74%; margin:auto; }

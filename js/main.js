@@ -36,16 +36,16 @@ const accessTerms=b=>'<div class="offer">'+
   (unfinished(b)&&!owned(b)?'<p>Подписка оплачивается один раз. После завершения книга подорожает, но все главы останутся у вас без доплаты.</p>':'')+
   '<div class="reading-tip"><svg aria-hidden="true" width="30" height="36" viewBox="0 0 30 36" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M5 3h20v30l-10-7-10 7z"/><path d="m15 8 1.5 4 4 1.5-4 1.5-1.5 4-1.5-4-4-1.5 4-1.5z"/></svg><div><strong>Вы можете читать книгу прямо на сайте.</strong><p>Читалка запомнит, где вы остановились. Откройте книгу в этом же браузере, чтобы продолжить с того же места.</p></div></div></div>';
 function priceTag(b){
-  if(!b.price)return '';
-  const showPrice=b.price&&!owned(b);
-  const title=showPrice?money(b.price):rate(b);
+  const price=b.price??b.catalogPrice;
+  const showPrice=price&&!owned(b);
+  const title=showPrice?money(price):rate(b);
   const target=owned(b)?'read':b.available?'checkout':'book';
   return '<a class="stone price" href="'+text(url(target,{id:b.id}))+'">'+
     (showPrice&&unfinished(b)?'<span>Подписка</span>':'')+
     '<strong>'+text(title)+'</strong></a>';
 }
 const cup='<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M3 9h14v4a7 7 0 0 1-14 0zM17 10h2a3 3 0 0 1 0 6h-3M2 22h17M7 6c2-2-2-3 0-5M12 6c2-2-2-3 0-5"/></svg>';
-const gift=b=>!state.gifts?'':'<button class="coffee" data-do="gift" data-book="'+text(b.id)+'" aria-label="Наградить книгу «'+text(b.title)+'»">'+cup+'На кофе автору</button>';
+const gift=b=>'<button class="coffee" data-do="gift" data-book="'+text(b.id)+'" aria-label="Наградить книгу «'+text(b.title)+'»">'+cup+'На кофе автору</button>';
 function popup(title,body,trigger){
   const dialog=document.createElement('dialog');
   dialog.className='popover';
@@ -75,6 +75,13 @@ function coffee(b,trigger){
   d.classList.add('present');
   d.querySelector('h2').insertAdjacentHTML('beforebegin','<div class="cup-mark">'+cup+'</div>');
   const form=d.querySelector('form'), out=form.querySelector('[role=status]');
+  if(!state.gifts){
+    form.replaceWith(Object.assign(document.createElement('p'),{
+      className:'gift-preview',
+      textContent:'Спасибо за желание поддержать меня! Скоро здесь можно будет подарить чашечку кофе от 150 ₽.'
+    }));
+    return;
+  }
   form.oninput=()=>{
     out.textContent='';
     const field=form.elements.amount;
@@ -122,7 +129,7 @@ function chapterMenu(trigger){
 
 function artwork(b){
   const frame=unfinished(b);
-  const tagged=frame&&!b.titles?.length&&b.id==='not-last'&&!b.cover;
+  const tagged=frame&&!b.titles?.length&&b.id==='not-last'&&!b.cover&&!b.catalogPrice;
   const alt=b.title+(frame?' — в процессе':'');
   const src=b.cover||img(tagged?'in-progress':b.id);
   return `<span class="jacket${tagged?' tagged':frame?' emerald':''}"><img src="${text(src)}" alt="${text(alt)}" loading="lazy"></span>`;
@@ -148,6 +155,13 @@ async function loadState(){
     books=catalog.map((b,i)=>({...b,position:i+1,status:b.id==='not-last'?'В процессе':'Завершена',
       published:true,available:false,titles:[],free:FREE_CHAPTERS}));
   }
+  // The five original cards use v6 catalogue prices until the author edits them.
+  // Never enable checkout or change the server's price from the client.
+  for(const b of books){
+    if(catalog.some(item=>item.id===b.id) && !b.revision && b.price==null && !b.available){
+      b.catalogPrice=199;
+    }
+  }
   books.sort((a,b)=>a.position-b.position);
   book=books.find(b=>b.id===id);
   order=state.orders.find(o=>o.book===id);
@@ -155,11 +169,10 @@ async function loadState(){
 function layout(){
   const frame=$('.frame'),w=frame.clientWidth,h=frame.clientHeight;
   if(!w) return;
-  const extra=h/w*1672-941;
-  const count=extra<=172?0:Math.round(extra/344);
+  const count=Math.max(1,Math.round((h/w-941/1672)*1672/344));
   if(frame.dataset.n===String(count))return;
   frame.dataset.n=count;
-  frame.innerHTML=!count?'':'<span class="cap"></span>'+'<span class="band"></span>'.repeat(count*2)+'<span class="foot"></span>';
+  frame.innerHTML='<span class="cap"></span>'+'<span class="band"></span>'.repeat(count*2)+'<span class="foot"></span>';
 }
 new ResizeObserver(layout).observe($('.frame'));
 const nav=(p,t)=>a(p,t,{},'nav-item');
@@ -272,9 +285,11 @@ function bookPage(){
         ${info?'<p class="genre">'+text(info)+'</p>':''}
         <div class="engraving" aria-hidden="true"></div>
         ${book.intro?'<p class="synopsis">'+text(book.intro)+'</p>':''}
+        ${!hasText?note('Скоро здесь появятся первые две главы. Их можно будет прочитать бесплатно.') : ''}
         ${hasText?accessTerms(book):''}
         <div class="purchase">
           ${hasText?btn('read',label,{id}):''}
+          ${!book.available&&!readable()&&(book.price||book.catalogPrice)?'<strong class="silver">'+(unfinished(book)?'Подписка · ':'')+money(book.price??book.catalogPrice)+'</strong>':''}
           ${buy()}
           ${gift(book)}
         </div>

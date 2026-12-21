@@ -138,6 +138,36 @@ class StoreTest(unittest.TestCase):
         self.guest(self.url+'1',expected=403)
         self.author(self.url+'1')
 
+    def test_serial(self):
+        self.register()
+        a,r,g = self.author,self.reader,self.guest
+        data = dict(self.data,status='В процессе')
+        data['chapters'].append(dict(title='Третья',body='Три',draft=False))
+        a('/api/store-book',data)
+        g(self.url+'1')
+        g(self.url+'2',expected=403)
+        r('/api/order',dict(book='meteorite',price=230,accepted=True))
+        a('/api/approve',a('/api/orders')['orders'][0])
+        r(self.url+'2')
+        done = dict(data,status='Завершена',revision=1)
+        a('/api/store-book',done,400)
+        done['chapters'].append(dict(title='Финал',body='Конец',draft=False))
+        a('/api/store-book',dict(done,price=350))
+        self.assertEqual(r(self.url+'3')['body'],'Конец')
+        self.assertEqual(r('/api/state')['orders'][0]['price'],230)
+        self.assertEqual(g('/api/state')['books']['meteorite']['price'],350)
+        g(self.url+'1',expected=403)
+
+    def test_gift(self):
+        from unittest.mock import patch
+        self.author('/api/store-book',self.data)
+        with patch.object(server,'GIFT_INSTRUCTIONS','Тест'):
+            for n in (149,0,150.5):
+                self.guest('/api/gift',dict(book='meteorite',amount=n),400)
+            for n in (150,275):
+                self.assertEqual(self.guest('/api/gift',dict(book='meteorite',amount=n))['amount'],n)
+            self.guest(self.url+'1',expected=403)
+
     def test_orders(self):
         self.register()
         a,r,g = self.author,self.reader,self.guest

@@ -28,11 +28,84 @@ const btn=(page,label,params)=>a(page,label,params,'action');
 const note=s=>'<p class="note">'+text(s)+'</p>';
 const submit=s=>'<button class="action" type="submit">'+text(s)+'</button>';
 const ctl=(name,label,style='link')=>`<button type="button" class="${style}" data-do="${name}">${text(label)}</button>`;
-const money=price=>Number(price).toLocaleString('ru-RU')+' ₽';
+const money=price=>Number(price).toLocaleString('ru-RU')+' ₽';
 const unfinished=b=>b.status==='В процессе';
+const freeCount=b=>unfinished(b)?2:1;
+const owned=b=>state.orders.some(o=>o.book===b.id&&o.status==='paid');
+const rate=b=>owned(b)?'В библиотеке':!b.price?'Скоро':(unfinished(b)?'По подписке · ':'')+money(b.price);
+const accessTerms=b=>'<div class="offer">'+
+  (unfinished(b)&&!owned(b)?'<strong>Первые две главы бесплатно</strong><p>Подписка на эту книгу оплачивается один раз. После завершения цена вырастет, а вам доплачивать не придётся. Все новые главы появятся в вашей библиотеке.</p>':'')+
+  '<p>Чтение в читалке на сайте. Скачивание файла не предусмотрено.</p></div>';
+const cup='<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M3 9h14v4a7 7 0 0 1-14 0zM17 10h2a3 3 0 0 1 0 6h-3M2 22h17M7 6c2-2-2-3 0-5M12 6c2-2-2-3 0-5"/></svg>';
+const gift=b=>'<button class="coffee" data-do="gift" data-book="'+text(b.id)+'" aria-label="Наградить книгу «'+text(b.title)+'»">'+cup+'На кофе автору</button>';
+function popup(title,body,trigger){
+  const dialog=document.createElement('dialog');
+  dialog.className='popover';
+  dialog.setAttribute('aria-labelledby','popup-name');
+  dialog.innerHTML='<button autofocus class="dismiss" aria-label="Закрыть">×</button><h2 id="popup-name">'+text(title)+'</h2>'+body;
+  root.append(dialog);
+  dialog.querySelector('.dismiss').onclick=()=>dialog.close();
+  dialog.onclick=e=>{
+    const r=dialog.getBoundingClientRect();
+    if(e.target===dialog&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))dialog.close();
+  };
+  dialog.onclose=()=>{dialog.remove();trigger?.focus({preventScroll:true})};
+  dialog.showModal();
+  return dialog;
+}
+function coffee(b,trigger){
+  const d=popup('На чашечку кофе',`
+    <p class="dedication">За книгу «${text(b.title)}»</p>
+    <p>Пока я пишу, рядом с компьютером всегда стоит чашка кофе. Спасибо, что дарите мне вдохновение для следующей главы!</p>
+    <form><label>Сумма подарка, ₽<input name="amount" type="number" required min="150" step="1" value="150" inputmode="numeric"></label>
+    <small>Любая сумма от 150 ₽. Подарок не открывает платные главы.</small>
+    ${submit(demo?'Посмотреть подарок':'Как подарить кофе')}
+    <div role="status"></div></form>`,trigger);
+  const form=d.querySelector('form'), out=form.querySelector('[role=status]');
+  form.oninput=()=>out.textContent='';
+  form.onsubmit=async e=>{
+    e.preventDefault();e.stopPropagation();
+    const amount=form.elements.amount.valueAsNumber;
+    form.querySelector('button').disabled=true;
+    try{
+      const data=demo?{instructions:'Демонстрация. Деньги не списываются.'}:await api('gift',{book:b.id,amount});
+      if(form.elements.amount.valueAsNumber===amount)out.textContent=money(amount)+' · '+data.instructions;
+    }catch(error){out.textContent=error.message}
+    finally{form.querySelector('button').disabled=false}
+  };
+}
+function returnLinks(){
+  if(page==='index'||root.classList.contains('reader-app')||root.querySelector('.returns'))return;
+  const old=root.querySelector(':scope > .back');
+  if(old?.getAttribute('href')===url('index'))old.remove();
+  root.insertAdjacentHTML('afterbegin','<nav class="returns" aria-label="Переходы">'+ctl('back','← Назад','back')+a('index','На главную',{},'back')+'</nav>');
+}
+function backwards(){
+  const prev=document.referrer;
+  if(history.length>1&&((inline&&history.state?.internal)||prev&&new URL(prev).origin===location.origin&&new URL(prev).pathname.startsWith(new URL('.',location.href).pathname)))history.back();
+  else if(page==='read')go('book',{id});
+  else go('index');
+}
+function chapterMenu(trigger){
+  const list=book.titles.map((title,i)=>{
+    const current=i===activeChapter?.n;
+    const locked=!readable()&&i>=book.free;
+    const name='<span>'+String(i+1).padStart(2,'0')+'</span>'+text(title);
+    if(locked&&!book.available)return '<div class="chapter">'+name+' · Закрыто</div>';
+    return '<a class="chapter" '+(current?'aria-current="true" ':'')+'href="'+text(locked?url('checkout',{id}):url('read',{id,n:i}))+'">'+name+
+      (locked?'<small>'+(unfinished(book)?'По подписке':'Купить')+'</small>':'')+'</a>';
+  }).join('');
+  const d=popup('Оглавление','<p class="dedication">'+text(book.title)+'</p><div class="chapters">'+list+'</div>',trigger);
+  const current=d.querySelector('[aria-current]');
+  if(current){
+    current.scrollIntoView({block:'nearest'});
+    current.onclick=e=>{e.preventDefault();d.close()};
+  }
+}
+
 function artwork(b){
   const frame=unfinished(b);
-  const tagged=frame&&b.id==='not-last'&&!b.cover;
+  const tagged=frame&&!b.titles?.length&&b.id==='not-last'&&!b.cover;
   const alt=b.title+(frame?' — в процессе':'');
   const src=b.cover||img(tagged?'in-progress':b.id);
   return `<span class="jacket${tagged?' tagged':frame?' emerald':''}"><img src="${text(src)}" alt="${text(alt)}" loading="lazy"></span>`;
@@ -56,15 +129,15 @@ async function api(path, body) {
 function demoBooks() {
   const edits=get('drafts',{});
   const originals=(window.privatePreview||catalog).map((b,i)=>({...b,age:b.age||'',price:199,free:1,position:i+1,
-    status:i===4?'В процессе':'Завершена',published:true,chapters:b.chapters??(i===4?[]:sample),sample:!b.chapters}));
+    status:i===4?'В процессе':'Завершена',published:true,chapters:b.chapters??(i===4?[...sample,{title:'Обратный путь',body:'На рассвете море вернулось. Теперь над библиотекой снова кричали чайки.',draft:false}]:sample),sample:!b.chapters}));
   return [...originals.filter(b=>!Object.hasOwn(edits,b.id)),...Object.values(edits)].filter(b=>!b.deleted);
 }
 async function loadState(){
   if(demo){
     const user=get('user'),admin=user==='Автор · демонстрация';
     state={user,admin,orders:user?get('orders',[]):[],name:get(admin?'author-name':'name',admin?'Наталья':'Читатель')};
-    books=demoBooks().map(b=>({...b,free:1,titles:b.chapters.filter(c=>!c.draft).map(c=>c.title),
-      available:b.published&&!unfinished(b)&&(preview||b.chapters.filter(c=>!c.draft).length>1)}));
+    books=demoBooks().map(b=>({...b,free:freeCount(b),titles:b.chapters.filter(c=>!c.draft).map(c=>c.title),
+      available:b.published&&b.chapters.filter(c=>!c.draft).length>freeCount(b)}));
   }else{
     state=await api('state');
     books=Object.entries(state.books).map(([id,b])=>({...catalog.find(x=>x.id===id),...b,id}));
@@ -128,10 +201,14 @@ function home(){
   <section id="shelves"><h2 class="section-title">${a('books','Мои книги',{},'')}</h2>
   <div id="rows"></div><div class="all-books">${btn('books','Все книги')}</div></section>`;
   shelves();
+  const notice=window.homeNotice;
+  if(notice?.title&&notice.body){
+    root.insertAdjacentHTML('beforeend','<aside class="notice"><h2>'+text(notice.title)+'</h2><p>'+text(notice.body)+'</p></aside>');
+  }
 }
 function menuPage(){
   view('Меню','<nav class="navigation" aria-label="Разделы сайта">'+
-    btn('index','Главная')+btn('books','Все книги')+btn('author','Об авторе')+btn('account','Личный кабинет')+
+    btn('books','Все книги')+btn('author','Об авторе')+btn('account','Личный кабинет')+
     '</nav>',null);
   root.classList.add('menu-screen');
 }
@@ -163,7 +240,7 @@ function allBooks(){
   const filter=()=>{
     const str=$('#search').value.toLowerCase().trim();
     $('#list').innerHTML=publicBooks().filter(b=>b.title.toLowerCase().includes(str)).map(b=>
-      `<a class="tile" aria-label="${text(b.title+(unfinished(b)?' — в процессе':''))}" href="${url('book',{id:b.id})}">${artwork(b)}<strong class="silver">${text(b.title)}</strong></a>`).join('')||'<p>Книг по запросу нет.</p>';
+      `<article class="listing"><a class="tile" aria-label="${text(b.title+(unfinished(b)?' — в процессе':''))}" href="${url('book',{id:b.id})}">${artwork(b)}<strong class="silver">${text(b.title)}</strong></a><div class="price">${text(rate(b))}</div>${gift(b)}</article>`).join('')||'<p>Книг по запросу нет.</p>';
   };
   $('#search').addEventListener('input',filter);filter();
 }
@@ -171,12 +248,12 @@ const paid=()=>order?.status==='paid';
 function buy(){
   if(readable()) return '';
   if(order?.status==='pending')return btn('payment','Перейти к оплате',{id});
-  return book.available?btn('checkout','Купить за '+money(book.price),{id}):'';
+  return book.available?btn('checkout',(unfinished(book)?'Оформить подписку за ':'Купить за ')+money(book.price),{id}):'';
 }
 function bookPage(){
   const hasText=book.titles.length>0;
-  const label=readable()?(saved(id).chapter!=null?'Продолжить чтение':'Читать книгу'):'Читать 1-ю главу бесплатно';
-  const info=[book.genre,book.age].filter(Boolean).join(' · ');
+  const label=readable()?(saved(id).chapter!=null?'Продолжить чтение':'Читать книгу'):unfinished(book)&&book.titles.length>1?'Читать две главы бесплатно':'Читать 1-ю главу бесплатно';
+  const info=[book.genre,book.age,unfinished(book)?'В процессе':''].filter(Boolean).join(' · ');
   document.title=book.title+' — Наталья Маменишкис';
   root.className='inner showcase';
   root.innerHTML=a('books','← Все книги',{},'back')+`
@@ -188,10 +265,11 @@ function bookPage(){
         ${info?'<p class="genre">'+text(info)+'</p>':''}
         <div class="engraving" aria-hidden="true"></div>
         ${book.intro?'<p class="synopsis">'+text(book.intro)+'</p>':''}
+        ${accessTerms(book)}
         <div class="purchase">
           ${hasText?btn('read',label,readable()?{id}:{id,n:0}):''}
           ${buy()}
-          ${readable()&&hasText?btn('contents','Оглавление',{id}):''}
+          ${gift(book)}
         </div>
       </div>
     </article>`;
@@ -200,20 +278,14 @@ let activeChapter=null;
 const readable=()=>paid()||(!demo&&state.admin);
 const titleAt=i=>book.titles[i]||'';
 function contents(){
-  const list=book.titles.map((title,i)=>{
-    const label=titleAt(i);
-    if(readable()||i===0)return a('read',label,{id,n:i},'entry');
-    if(unfinished(book))return '';
-    return book.available?a('checkout',label+' · Купить',{id},'entry'):'<p class="entry">'+text(label)+'</p>';
-  }).join('');
-  view('Оглавление',a('book',book.title,{id})+list+'<div class="controls">'+buy()+'</div>','books','Все книги');
+  location.replace(book.titles.length?url('read',{id,toc:1}):url('book',{id}));
 }
 function format(body,photos=[]){
   let out=text(body).replace(/\*\*([^*\n]+)\*\*/g,'<strong>$1</strong>').replace(/\*([^*\n]+)\*/g,'<em>$1</em>');
   return out.replace(/\[иллюстрация (\d+)\]/g,(_,n)=>photos[n-1]?'<img alt="Иллюстрация '+n+'" src="'+text(photos[n-1])+'">':'');
 }
 async function reader(){
-  const limit=readable()?book.titles.length:Math.min(1,book.titles.length);
+  const limit=readable()?book.titles.length:Math.min(book.free,book.titles.length);
   const n=Number(query.get('n')??Math.min(saved(id).chapter||0,limit-1));
   if(!Number.isInteger(n)||n<0||n>=limit)return go('book',{id});
   const ticket=version, old=saved(id);
@@ -224,9 +296,9 @@ async function reader(){
   root.className='reader-app';
   root.innerHTML=`
     <nav class="reader-head" aria-label="Навигация по книге">
-      ${a('book','← К книге',{id},'action')}
+      ${ctl('back','← Назад','action')}${btn('index','Главная')}
       <strong>${text(book.title)}</strong>
-      ${btn('contents','Оглавление',{id})}
+      ${ctl('toc','Оглавление','action')}
       ${btn('account','Кабинет')}
     </nav>
     <div class="paper" tabindex="0" aria-label="Текст книги">
@@ -234,7 +306,7 @@ async function reader(){
         <h1>${text(titleAt(n))}</h1>
         ${demo&&book.sample?note('Демонстрационный текст для проверки читалки.'):''}
         <div class="prose">${format(ch.body??ch.text,ch.photos)}</div>
-        ${last?'<h2>'+(!readable()?'Конец бесплатного фрагмента':'Конец книги')+'</h2>':''}
+        ${last?'<h2>'+(!readable()?'Конец бесплатного фрагмента':unfinished(book)?'Продолжение следует':'Конец книги')+'</h2>':''}
         <div class="controls">${n?btn('read','← Предыдущая глава',{id,n:n-1}):btn('book','К книге',{id})}
         ${!last?btn('read','Следующая глава →',{id,n:n+1}):(!readable()&&buy())||btn('books','Все книги')}</div>
       </article>
@@ -256,6 +328,7 @@ async function reader(){
   await Promise.all([...paper.querySelectorAll('img')].map(im=>im.decode().catch(()=>{})));
   if(ticket!==version)return;
   activeChapter={id,n,limit,paper};
+  if(query.has('toc'))chapterMenu($('[data-do=toc]'));
   if(old.chapter===n)paper.scrollTop=old.ratio!=null?old.ratio*distance():old.top||0;
   paper.addEventListener('scroll',savePosition,{passive:true});
   $('#seek').oninput=e=>{paper.scrollTop=Number(e.target.value)*distance()/1000;savePosition()};
@@ -289,7 +362,7 @@ function focusReader(on){
 }
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&activeChapter)focusReader(false)});
 addEventListener('keydown',e=>{
-  if(!activeChapter||e.target.matches('input,textarea,select')||e.ctrlKey||e.altKey||e.metaKey)return;
+  if($('dialog[open]')||!activeChapter||e.target.matches('input,textarea,select')||e.ctrlKey||e.altKey||e.metaKey)return;
   if(e.key==='Escape')focusReader(false);
   if(['ArrowRight','PageDown','ArrowLeft','PageUp'].includes(e.key)){
     e.preventDefault();turn(['ArrowRight','PageDown'].includes(e.key)?1:-1);
@@ -334,9 +407,9 @@ function account(){
   if(state.temporary)return view('Смените временный пароль',passwordForm()+ctl('logout','Выйти'));
   if(!state.user){
     const choices=demo
-      ?ctl('demo-reader','Войти как читатель','action')+ctl('demo-author','Войти как автор','action')
+      ?ctl('demo-reader','Войти как читатель','action')+(query.has('author')?ctl('demo-author','Войти как автор','action'):'')
       :btn('login','Войти')+btn('register','Создать аккаунт');
-    portal('Личный кабинет',`<p>${demo?'Выберите роль для знакомства с сайтом.':'Войдите, чтобы открыть свою библиотеку и продолжить чтение.'}</p>
+    portal('Личный кабинет',`<p>${demo?'Войдите, чтобы продолжить чтение. В демоверсии покупки сохраняются в этом браузере.':'Войдите, чтобы открыть свою библиотеку и продолжить чтение.'}</p>
       <div class="portal-actions">${choices}</div>${demo?'':a('recover','Забыли пароль?')}`);
     return;
   }
@@ -344,7 +417,7 @@ function account(){
     .sort((a,b)=>(saved(b.id).time||0)-(saved(a.id).time||0))[0];
   const mark=last&&saved(last.id);
   const access=last&&((state.admin&&!demo)||state.orders.some(o=>o.book===last.id&&o.status==='paid'));
-  const resume=last&&mark.chapter<(access?last.titles.length:1);
+  const resume=last&&mark.chapter<(access?last.titles.length:last.free);
   const feature=resume?`<a class="reading-now" href="${url('read',{id:last.id})}">
     ${artwork(last)}<span class="resume-copy"><strong class="silver">${text(last.title)}</strong>
     <span>${text(last.titles[mark.chapter])}</span>
@@ -410,10 +483,10 @@ function library(){
 const statusName=status=>({paid:'Оплата подтверждена',pending:'Ожидает оплаты',failed:'Оплата не прошла',refunded:'Платёж возвращён'})[status]||'Заказ не найден';
 function checkout(){
   if(paid()||(!book.available&&order?.status!=='pending'))return bookPage();
-  const info='<p>«'+text(book.title)+'» · '+money(book.price)+'</p>';
-  if(preview)return view('Оформление заказа',info+note('В этом файле доступна только первая глава. Приём платежей отключён.')+btn('book','Вернуться к книге',{id}),'books','Все книги');
+  const info='<p>«'+text(book.title)+'» · '+text(rate(book))+'</p>'+accessTerms(book);
+  if(preview)return view('Оформление заказа',info+note('В этой версии приём платежей отключён.')+btn('book','Вернуться к книге',{id}),'books','Все книги');
   const confirm='<form data-kind="order"><label><input type="checkbox" name="accepted" required>Принимаю условия оферты</label>'+a('terms','Прочитать оферту')+submit('Перейти к оплате')+'</form>';
-  view('Оформление заказа',info+note((demo||state.local)?'Тестовый заказ. Деньги не списываются.':'После подтверждения оплаты книга появится в библиотеке.')+
+  view(unfinished(book)?'Подписка на книгу':'Оформление заказа',info+note((demo||state.local)?'Тестовый заказ. Деньги не списываются.':'После подтверждения оплаты книга появится в библиотеке.')+
     (state.user?confirm:'<div class="controls">'+btn('login','Войти и оформить',{id})+a('register','Регистрация',{id})+'</div>')+
     '<div class="controls">'+a('book','Вернуться к книге',{id})+'</div>','books','Все книги');
 }
@@ -460,6 +533,7 @@ async function render(){
     await pages[page]();
     layout();
   } catch(e){view('Не удалось открыть страницу',btn('index','На главную'));showError(e);}
+  finally{if(serial===version)returnLinks();}
 }
 async function auth(data){
   if(demo){
@@ -496,6 +570,9 @@ async function formAction(form){
 function demoStatus(status){put('orders',state.orders.map(o=>o.book===id?{...o,status}:o));go('result',{id});}
 async function handle(name,el){
   switch(name){
+    case 'toc':return chapterMenu(el);
+    case 'gift':return coffee(books.find(b=>b.id===el.dataset.book),el);
+    case 'back':return backwards();
     case 'demo-reader':
     case 'demo-author':
       if(demo&&page==='account'){
@@ -587,6 +664,7 @@ async function editPage(){
   
   <label>Позиция в каталоге<input name="position" type="number" min="1" max="100000" required value="${text(b.position||books.length+1)}"></label>
   <label>Статус<select name="status"><option>Завершена</option><option ${b.status==='В процессе'?'selected':''}>В процессе</option></select></label></div>
+  <p class="note">Для книги в процессе укажите разовую цену подписки. При завершении выберите «Завершена» и увеличьте цену. У подписчиков доступ сохранится.</p>
   <label>Обложка · JPEG, PNG или WebP до 2 МБ<input type="file" data-cover accept="image/jpeg,image/png,image/webp"></label>
   </div></div>
   <label>Аннотация<textarea name="intro" maxlength="3000" rows="4">${text(b.intro)}</textarea></label>
@@ -637,6 +715,8 @@ async function saveBook(){
   if(!b.title.trim()||(!b.cover&&!catalog.some(x=>x.id===id)))throw Error('Добавьте название и обложку.');
   if(b.chapters.some(c=>!c.draft&&(!c.title||!c.body.trim())))throw Error('Проверьте текст и названия публикуемых глав.');
   if(b.published && !unfinished(b) && b.chapters.filter(c=>!c.draft).length<b.free)throw Error('Снимите отметку «Черновик» с первой главы перед публикацией.');
+  if(book&&unfinished(book)&&!unfinished(b)&&b.price<=book.price)throw Error('При завершении книги укажите цену выше цены подписки.');
+  b.free=freeCount(b);
   if(demo){
     if(state.orders.some(o=>o.book===id&&['pending','paid'].includes(o.status)) &&
        (!b.published||b.chapters.filter(c=>!c.draft).length<book.titles.length))
@@ -705,6 +785,12 @@ async function adminAction(name,el){
   }
   chapterFields();
 }
-if(inline)window.addEventListener('hashchange',render);
+if(inline){
+  if(!history.state)history.replaceState({internal:false},'');
+  window.addEventListener('hashchange',()=>{
+    if(!history.state)history.replaceState({internal:true},'');
+    render();
+  });
+}
 window.addEventListener('pageshow',e=>{if(e.persisted)render();});
 render();

@@ -683,3 +683,9 @@ dialog.popover .action{width:100%;margin:6px auto 0;min-height:64px;font-size:21
 .synopsis{white-space:pre-line;overflow-wrap:anywhere}
 #period[hidden],#percent[hidden]{display:none}
 #period input{min-width:0;max-width:100%}
+
+.password-field{position:relative;min-width:0}
+.password-field label{width:100%;margin-bottom:0}
+.password-field label input{padding-right:7.3rem;min-width:0}
+.password-field .password-toggle{position:absolute;right:5px;bottom:5px;min-height:32px;padding:4px 9px;font-size:15px;line-height:1.2;border-radius:4px;box-shadow:none;background:#14283d;color:#f5e1b5;width:auto}
+.password-field .password-toggle:focus-visible{outline:2px solid #e8cf89;outline-offset:2px}

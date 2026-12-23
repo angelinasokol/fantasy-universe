@@ -92,8 +92,8 @@ def initialize():
         if ADMIN and not db.execute("SELECT id FROM users WHERE admin=1").fetchone():
             if db.execute("SELECT id FROM users WHERE email=?",(ADMIN,)).fetchone():
                 raise SystemExit("Почта автора уже принадлежит читателю. Выберите отдельный адрес.")
-            if not 14 <= len(secret) <= 128:
-                raise SystemExit("Для первого запуска с автором задайте AUTHOR_PASSWORD (14–128 символов).")
+            if not 10 <= len(secret) <= 128:
+                raise SystemExit("Для первого запуска с автором задайте AUTHOR_PASSWORD (10–128 символов).")
             salt = secrets.token_bytes(16)
             db.execute("INSERT INTO users(email,salt,password,admin,verified) VALUES(?,?,?,1,1)",
                        (ADMIN,salt,password_hash(secret,salt)))
@@ -303,8 +303,6 @@ def account_action(db, route, data, address, now, token):
             password = string(data.get("password"),128)
             if len(password)<10:
                 raise Invalid('Минимум 10 символов.')
-            if len(password)<14 and db.execute("SELECT admin FROM users WHERE id=?",(uid,)).fetchone()[0]:
-                raise Invalid('Для автора нужно минимум 14 символов.')
             salt = secrets.token_bytes(16)
             db.execute("UPDATE users SET salt=?,password=? WHERE id=?",(salt,password_hash(password,salt),uid))
             db.execute("DELETE FROM sessions WHERE user=?",(uid,))
@@ -406,8 +404,8 @@ def dispatch(db, method, route, data, identity, address):
     if method=="POST" and route=="password":
         old = string(data.get("old"),128,True)
         new = string(data.get("new"),128,True)
-        if len(new)<14 or old==new:
-            raise Invalid("Выберите другой пароль длиной от 14 символов.")
+        if len(new)<10 or old==new:
+            raise Invalid("Выберите другой пароль длиной от 10 символов.")
         if not hmac.compare_digest(password_hash(old,user["salt"]),user["password"]):
             raise Invalid("Неверный текущий пароль.",403)
         salt=secrets.token_bytes(16)

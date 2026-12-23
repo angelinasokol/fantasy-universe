@@ -417,13 +417,15 @@ function destination(){
   if(id && book)return go('checkout',{id});
   return go(query.get('to')==='library'?'library':'account');
 }
+function passwordField(caption,attributes){
+  return '<div class="password-field"><label>'+caption+'<input type="password" '+attributes+'></label><button type="button" class="password-toggle" data-do="toggle-password" aria-pressed="false">Показать</button></div>';
+}
 function loginPage(){
 
   const create=page==='register',reset=page==='recover',confirm=page==='verify';
   const next={id,to:query.get('to')||''};
   const token=query.get('token')||'';
-  const min=reset?14:10;
-  const pass='<label>Пароль<input required type="password" minlength="'+min+'"  maxlength="128" name="password" autocomplete="'+(create||reset?'new-password':'current-password')+'" placeholder="От '+min+' символов"></label>';
+  const pass=passwordField('Пароль','required minlength="10" maxlength="128" name="password" autocomplete="'+(create||reset?'new-password':'current-password')+'" placeholder="От 10 символов"');
   const addr='<label>Электронная почта<input type="email" name="email" required maxlength="254" autocomplete="email"></label>';
   const check=create?'<label><input type="checkbox" required name="consent">Согласие на обработку данных</label>'+a('consent','Условия обработки данных')+a('privacy','Политика конфиденциальности'):'';
   const caption=create?'Регистрация':reset?'Восстановление пароля':confirm?'Подтверждение почты':'Вход';
@@ -435,9 +437,9 @@ function loginPage(){
 }
 function passwordForm(){
   return `<form data-kind="password">
-    <label>Текущий пароль<input type="password" name="old" autocomplete="current-password" maxlength="128" required></label>
-    <label>Новый пароль от 14 символов<input name="new" type="password" autocomplete="new-password" minlength="14" maxlength="128" required></label>
-    <label>Повторите новый пароль<input type="password" name="again" autocomplete="new-password" required></label>
+    ${passwordField('Текущий пароль','name="old" autocomplete="current-password" maxlength="128" required')}
+    ${passwordField('Новый пароль от 10 символов','name="new" autocomplete="new-password" minlength="10" maxlength="128" required')}
+    ${passwordField('Повторите новый пароль','name="again" autocomplete="new-password" maxlength="128" required')}
     ${submit('Сменить пароль')}</form>`;
 }
 function account(){
@@ -619,6 +621,14 @@ async function formAction(form){
 }
 async function handle(name,el){
   switch(name){
+    case 'toggle-password':{
+      const input=el.closest('.password-field').querySelector('input');
+      const visible=input.type==='password';
+      input.type=visible?'text':'password';
+      el.textContent=visible?'Скрыть':'Показать';
+      el.setAttribute('aria-pressed',String(visible));
+      return;
+    }
     case 'toc':return chapterMenu(el);
     case 'gift':return coffee(books.find(b=>b.id===el.dataset.book),el);
     case 'back':return backwards();

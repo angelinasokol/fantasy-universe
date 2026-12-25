@@ -52,7 +52,7 @@ class StoreTest(unittest.TestCase):
 
         self.guest, self.reader, self.author = client(),client(),client()
         self.creds = dict(email='reader@example.test', password=self.password)
-        self.author('/api/author-login',dict(email=server.ADMIN,password=self.password))
+        self.author('/api/login',dict(email=server.ADMIN,password=self.password))
         self.data = dict(id='meteorite',free=1,price=230,revision=0,intro='Проверка',position=1,
                          title='Метеорит',status='Завершена',published=True,
                          chapters=[dict(title='Начало',body='Привет!',draft=False),
@@ -85,11 +85,10 @@ class StoreTest(unittest.TestCase):
         self.assertFalse(self.author('/api/state')['admin'])
         self.author('/api/orders',expected=401)
 
-    def test_separate_logins(self):
-        self.guest('/api/login',dict(email=server.ADMIN,password=self.password),401)
+    def test_common_login(self):
+        self.assertTrue(self.guest('/api/login',dict(email=server.ADMIN,password=self.password))['admin'])
         self.register()
-        self.guest('/api/author-login',self.creds,401)
-        self.assertFalse(self.guest('/api/state')['admin'])
+        self.assertFalse(self.reader('/api/login',dict(self.creds,admin=True))['admin'])
         self.reader('/api/orders',expected=403)
         server.initialize()
         self.assertTrue(self.author('/api/state')['admin'])
@@ -157,11 +156,12 @@ class StoreTest(unittest.TestCase):
             db.execute("UPDATE users SET temporary=1 WHERE admin=1")
         self.assertTrue(self.author('/api/state')['temporary'])
         self.author('/api/orders',expected=403)
-        new = secrets.token_urlsafe(24)
+        self.author('/api/password',dict(old=self.password,new='123456789'),400)
+        new = secrets.token_hex(5)
         self.author('/api/password',dict(old=self.password,new=new))
         self.assertIsNone(self.author('/api/state')['user'])
-        self.author('/api/author-login',dict(email=server.ADMIN,password=self.password),401)
-        self.author('/api/author-login',dict(email=server.ADMIN,password=new))
+        self.author('/api/login',dict(email=server.ADMIN,password=self.password),401)
+        self.author('/api/login',dict(email=server.ADMIN,password=new))
         self.assertTrue(self.author('/api/state')['admin'])
 
     def test_two_free_chapters(self):
@@ -171,6 +171,39 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(self.guest(self.url+'1')['body'],'Второй текст')
         self.guest(self.url+'2',expected=403)
         self.author(self.url+'2')
+
+    def test_announcement(self):
+        self.author('/api/store-book',dict(self.data,chapters=[],intro='Текст'*900))
+        card = self.guest('/api/state')['books']['meteorite']
+        self.assertEqual(len(card['intro']),4500)
+        self.assertFalse(card['available'])
+
+    def test_special_offers(self):
+        self.register()
+        a,r,g = self.author,self.reader,self.guest
+        data = dict(self.data,mode='discount',discount=10,price=199,start='2026-12-22',end='2026-12-23')
+        a('/api/store-book',dict(data,discount=100),400)
+        a('/api/store-book',dict(data,end='2025-01-01'),400)
+        a('/api/store-book',data)
+        with patch.object(server,'today_moscow',return_value='2026-12-22'):
+            self.assertEqual(g('/api/state')['books']['meteorite']['price'],179.1)
+            req = dict(book='meteorite',accepted=True,price=199)
+            r('/api/order',req,409)
+            r('/api/order',dict(req,price=179.1))
+            self.assertEqual(r('/api/state')['orders'][0]['price'],179.1)
+            a('/api/store-book',dict(data,mode='temporary',revision=1))
+            self.assertNotIn('meteorite',g('/api/state')['books'])
+            g(self.url+'0',expected=404)
+            r(self.url+'2')
+            r('/api/order',dict(req,price=0),409)
+        with patch.object(server,'today_moscow',return_value='2026-12-24'):
+            r(self.url+'2',expected=403)
+            self.assertEqual(g('/api/state')['books']['meteorite']['price'],199)
+            a('/api/approve',a('/api/orders')['orders'][0])
+            r(self.url+'2')
+        a('/api/store-book',dict(data,mode='free',price=0,revision=2))
+        self.assertNotIn('meteorite',g('/api/state')['books'])
+        self.assertTrue(r('/api/state')['books']['meteorite']['fullFree'])
 
     def test_serial(self):
         self.register()

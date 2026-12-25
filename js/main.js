@@ -31,21 +31,26 @@ const money=price=>Number(price).toLocaleString('ru-RU')+' ₽';
 const unfinished=b=>b.status==='В процессе';
 const FREE_CHAPTERS=2;
 const owned=b=>state.orders.some(o=>o.book===b.id&&o.status==='paid');
-const rate=b=>owned(b)?'В библиотеке':!b.price?'Скоро':(unfinished(b)?'По подписке · ':'')+money(b.price);
+const rate=b=>b.fullFree?'Бесплатно':owned(b)?'В библиотеке':!b.price?'Скоро':(unfinished(b)?'По подписке · ':'')+money(b.price);
 const accessTerms=b=>'<div class="offer">'+
-  (unfinished(b)&&!owned(b)?'<p>Подписка оплачивается один раз. После завершения книга подорожает, но все главы останутся у вас без доплаты.</p>':'')+
+  (unfinished(b)&&!owned(b)&&!b.fullFree?'<p>Подписка оплачивается один раз. После завершения книга подорожает, но все главы останутся у вас без доплаты.</p>':'')+
   '<div class="reading-tip"><svg aria-hidden="true" width="30" height="36" viewBox="0 0 30 36" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M5 3h20v30l-10-7-10 7z"/><path d="m15 8 1.5 4 4 1.5-4 1.5-1.5 4-1.5-4-4-1.5 4-1.5z"/></svg><div><strong>Вы можете читать книгу прямо на сайте.</strong><p>Читалка запомнит, где вы остановились. Откройте книгу в этом же браузере, чтобы продолжить с того же места.</p></div></div></div>';
+function offerLabel(b){
+  if(b.fullFree)return '<span class="offer-flag">Бесплатно'+(b.mode==='temporary'?' по '+b.end.split('-').reverse().join('.'):'')+'</span>';
+  if(!b.activeDiscount||owned(b))return '';
+  return '<span class="sale-price"><s>'+money(b.basePrice)+'</s> <span class="offer-flag">−'+b.activeDiscount+'%</span></span>';
+}
 function priceTag(b){
-  if(!b.price)return '';
-  const showPrice=b.price&&!owned(b);
-  const title=showPrice?money(b.price):rate(b);
-  const target=owned(b)?'read':b.available?'checkout':'book';
+  const price=b.price??b.catalogPrice;
+  const showPrice=price&&!owned(b);
+  const title=showPrice?money(price):rate(b);
+  const target=owned(b)||b.fullFree?'read':b.available?'checkout':'book';
   return '<a class="stone price" href="'+text(url(target,{id:b.id}))+'">'+
     (showPrice&&unfinished(b)?'<span>Подписка</span>':'')+
     '<strong>'+text(title)+'</strong></a>';
 }
 const cup='<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M3 9h14v4a7 7 0 0 1-14 0zM17 10h2a3 3 0 0 1 0 6h-3M2 22h17M7 6c2-2-2-3 0-5M12 6c2-2-2-3 0-5"/></svg>';
-const gift=b=>!state.gifts?'':'<button class="coffee" data-do="gift" data-book="'+text(b.id)+'" aria-label="Наградить книгу «'+text(b.title)+'»">'+cup+'На кофе автору</button>';
+const gift=b=>'<button class="coffee" data-do="gift" data-book="'+text(b.id)+'" aria-label="Наградить книгу «'+text(b.title)+'»">'+cup+'На кофе автору</button>';
 function popup(title,body,trigger){
   const dialog=document.createElement('dialog');
   dialog.className='popover';
@@ -64,7 +69,7 @@ function popup(title,body,trigger){
 function coffee(b,trigger){
   const d=popup('На чашечку кофе',`
     <p class="dedication">За книгу «${text(b.title)}»</p>
-    <p>Когда я пишу, рядом всегда стоит чашка кофе. Спасибо за вдохновение для следующей главы!</p>
+    <p>Чашечка ароматного кофе — неизменный спутник моего творческого процесса ♡ Благодарю за вдохновение для рождения новой главы очередной истории!</p>
     <form><label for="gift-amount">Сумма подарка</label>
       <div class="amount"><input id="gift-amount" name="amount" type="number" required min="150" step="1" value="150" inputmode="numeric" aria-describedby="minimum"><span>₽</span></div>
       <small id="minimum">Можно указать любую сумму от 150 ₽</small>
@@ -75,6 +80,13 @@ function coffee(b,trigger){
   d.classList.add('present');
   d.querySelector('h2').insertAdjacentHTML('beforebegin','<div class="cup-mark">'+cup+'</div>');
   const form=d.querySelector('form'), out=form.querySelector('[role=status]');
+  if(!state.gifts){
+    form.replaceWith(Object.assign(document.createElement('p'),{
+      className:'gift-preview',
+      textContent:'Спасибо за желание поддержать меня! Скоро здесь можно будет подарить чашечку кофе от 150 ₽.'
+    }));
+    return;
+  }
   form.oninput=()=>{
     out.textContent='';
     const field=form.elements.amount;
@@ -100,7 +112,9 @@ function returnLinks(){
 function backwards(){
   const prev=document.referrer;
   if(history.length>1&&((inline&&history.state?.internal)||prev&&new URL(prev).origin===location.origin&&new URL(prev).pathname.startsWith(new URL('.',location.href).pathname)))history.back();
-  else if(page==='read')go('book',{id});
+  else if(id&&['read','contents','checkout'].includes(page))go('book',{id});
+  else if(page==='book')go('books');
+  else if(['edit','orders','delete'].includes(page))go('admin');
   else go('index');
 }
 function chapterMenu(trigger){
@@ -122,10 +136,10 @@ function chapterMenu(trigger){
 
 function artwork(b){
   const frame=unfinished(b);
-  const tagged=frame&&!b.titles?.length&&b.id==='not-last'&&!b.cover;
+  const tagged=frame&&b.id==='not-last'&&!b.cover;
   const alt=b.title+(frame?' — в процессе':'');
   const src=b.cover||img(tagged?'in-progress':b.id);
-  return `<span class="jacket${tagged?' tagged':frame?' emerald':''}"><img src="${text(src)}" alt="${text(alt)}" loading="lazy"></span>`;
+  return `<span class="jacket${tagged?' tagged':frame?' emerald':''}"><img src="${text(src)}" alt="${text(alt)}" loading="lazy"></span>${frame&&!tagged?'<span class="progress-label">В процессе</span>':''}`;
 }
 const progress=id=>'reading:'+(state.user||'guest')+':'+id;
 const saved=id=>get(progress(id),{});
@@ -148,6 +162,13 @@ async function loadState(){
     books=catalog.map((b,i)=>({...b,position:i+1,status:b.id==='not-last'?'В процессе':'Завершена',
       published:true,available:false,titles:[],free:FREE_CHAPTERS}));
   }
+  // The five original cards use v6 catalogue prices until the author edits them.
+  // Never enable checkout or change the server's price from the client.
+  for(const b of books){
+    if(catalog.some(item=>item.id===b.id) && !b.revision && b.price==null && !b.available){
+      b.catalogPrice=199;
+    }
+  }
   books.sort((a,b)=>a.position-b.position);
   book=books.find(b=>b.id===id);
   order=state.orders.find(o=>o.book===id);
@@ -155,11 +176,10 @@ async function loadState(){
 function layout(){
   const frame=$('.frame'),w=frame.clientWidth,h=frame.clientHeight;
   if(!w) return;
-  const extra=h/w*1672-941;
-  const count=extra<=172?0:Math.round(extra/344);
+  const count=Math.max(1,Math.round((h/w-941/1672)*1672/344));
   if(frame.dataset.n===String(count))return;
   frame.dataset.n=count;
-  frame.innerHTML=!count?'':'<span class="cap"></span>'+'<span class="band"></span>'.repeat(count*2)+'<span class="foot"></span>';
+  frame.innerHTML='<span class="cap"></span>'+'<span class="band"></span>'.repeat(count*2)+'<span class="foot"></span>';
 }
 new ResizeObserver(layout).observe($('.frame'));
 const nav=(p,t)=>a(p,t,{},'nav-item');
@@ -247,7 +267,7 @@ function allBooks(){
   const filter=()=>{
     const str=$('#search').value.toLowerCase().trim();
     $('#list').innerHTML=publicBooks().filter(b=>b.title.toLowerCase().includes(str)).map(b=>
-      `<article class="listing"><a class="tile" aria-label="${text(b.title+(unfinished(b)?' — в процессе':''))}" href="${url('book',{id:b.id})}">${artwork(b)}<strong class="silver">${text(b.title)}</strong></a>${priceTag(b)}${gift(b)}</article>`).join('')||'<p>Книг по запросу нет.</p>';
+      `<article class="listing"><a class="tile" aria-label="${text(b.title+(unfinished(b)?' — в процессе':''))}" href="${url('book',{id:b.id})}">${artwork(b)}<strong class="silver">${text(b.title)}</strong></a>${b.activeDiscount?offerLabel(b):""}${priceTag(b)}${gift(b)}</article>`).join('')||'<p>Книг по запросу нет.</p>';
   };
   $('#search').addEventListener('input',filter);filter();
 }
@@ -272,17 +292,19 @@ function bookPage(){
         ${info?'<p class="genre">'+text(info)+'</p>':''}
         <div class="engraving" aria-hidden="true"></div>
         ${book.intro?'<p class="synopsis">'+text(book.intro)+'</p>':''}
+        ${!hasText?note('Скоро здесь появятся первые две главы. Их можно будет прочитать бесплатно.') : ''}
         ${hasText?accessTerms(book):''}
         <div class="purchase">
           ${hasText?btn('read',label,{id}):''}
-          ${buy()}
+          ${!book.available&&!readable()&&(book.price||book.catalogPrice)?'<strong class="silver">'+(unfinished(book)?'Подписка · ':'')+money(book.price??book.catalogPrice)+'</strong>':''}
+          ${offerLabel(book)}${buy()}
           ${gift(book)}
         </div>
       </div>
     </article>`;
 }
 let activeChapter=null;
-const readable=()=>paid()||(state.admin);
+const readable=()=>paid()||state.admin||book.fullFree;
 const titleAt=i=>book.titles[i]||'';
 function contents(){
   location.replace(book.titles.length?url('read',{id,toc:1}):url('book',{id}));
@@ -395,39 +417,41 @@ function destination(){
   if(id && book)return go('checkout',{id});
   return go(query.get('to')==='library'?'library':'account');
 }
+function passwordField(caption,attributes){
+  return '<div class="password-field"><label>'+caption+'<input type="password" '+attributes+'></label><button type="button" class="password-toggle" data-do="toggle-password" aria-pressed="false">Показать</button></div>';
+}
 function loginPage(){
-  const writer=page==='writer';
+
   const create=page==='register',reset=page==='recover',confirm=page==='verify';
   const next={id,to:query.get('to')||''};
   const token=query.get('token')||'';
-  const min=reset?14:10;
-  const pass='<label>Пароль<input required type="password" minlength="'+min+'"  maxlength="128" name="password" autocomplete="'+(create||reset?'new-password':'current-password')+'" placeholder="От '+min+' символов"></label>';
+  const pass=passwordField('Пароль','required minlength="10" maxlength="128" name="password" autocomplete="'+(create||reset?'new-password':'current-password')+'" placeholder="От 10 символов"');
   const addr='<label>Электронная почта<input type="email" name="email" required maxlength="254" autocomplete="email"></label>';
   const check=create?'<label><input type="checkbox" required name="consent">Согласие на обработку данных</label>'+a('consent','Условия обработки данных')+a('privacy','Политика конфиденциальности'):'';
-  const caption=writer?'Вход автора':create?'Регистрация':reset?'Восстановление пароля':confirm?'Подтверждение почты':'Вход читателя';
+  const caption=create?'Регистрация':reset?'Восстановление пароля':confirm?'Подтверждение почты':'Вход';
   const button=confirm?'Подтвердить адрес':create?'Зарегистрироваться':reset?(token?'Сменить пароль':'Получить ссылку'):'Войти';
   portal(caption,`${query.has('changed')?note('Пароль изменён. Войдите с новым паролем.'):''}<form data-kind="auth">
     ${confirm?'':reset?(token?pass:addr):addr+pass+check}${submit(button)}
-    </form><div class="gate-links">${!create&&!writer?a('register','Регистрация',next):''}
-    ${writer?a('recover','Забыли пароль?'):page!=='login'?a('login','Войти',next):a('recover','Забыли пароль?',next)}</div>`);
+    </form><div class="gate-links">${!create?a('register','Регистрация',next):''}
+    ${page!=='login'?a('login','Войти',next):a('recover','Забыли пароль?',next)}</div>`);
 }
 function passwordForm(){
   return `<form data-kind="password">
-    <label>Текущий пароль<input type="password" name="old" autocomplete="current-password" maxlength="128" required></label>
-    <label>Новый пароль от 14 символов<input name="new" type="password" autocomplete="new-password" minlength="14" maxlength="128" required></label>
-    <label>Повторите новый пароль<input type="password" name="again" autocomplete="new-password" required></label>
+    ${passwordField('Текущий пароль','name="old" autocomplete="current-password" maxlength="128" required')}
+    ${passwordField('Новый пароль от 10 символов','name="new" autocomplete="new-password" minlength="10" maxlength="128" required')}
+    ${passwordField('Повторите новый пароль','name="again" autocomplete="new-password" maxlength="128" required')}
     ${submit('Сменить пароль')}</form>`;
 }
 function account(){
   if(state.temporary)return view('Смените временный пароль',passwordForm()+ctl('logout','Выйти'));
   if(!state.user){
     return portal('Личный кабинет','<p>Войдите по почте и паролю, чтобы продолжить чтение.</p>'+
-      '<div class="portal-actions">'+btn('login','Вход читателя')+btn('register','Создать аккаунт')+'</div>'+a('writer','Вход автора'));
+      '<div class="portal-actions">'+btn('login','Войти')+btn('register','Создать аккаунт')+'</div>');
   }
   const last=publicBooks().filter(b=>b.titles.length&&saved(b.id).chapter!=null)
     .sort((a,b)=>(saved(b.id).time||0)-(saved(a.id).time||0))[0];
   const mark=last&&saved(last.id);
-  const access=last&&((state.admin)||state.orders.some(o=>o.book===last.id&&o.status==='paid'));
+  const access=last&&(state.admin||last.fullFree||state.orders.some(o=>o.book===last.id&&o.status==='paid'));
   const resume=last&&mark.chapter<(access?last.titles.length:last.free);
   const feature=resume?`<a class="reading-now" href="${url('read',{id:last.id})}">
     ${artwork(last)}<span class="resume-copy"><strong class="silver">${text(last.title)}</strong>
@@ -480,7 +504,9 @@ function settings(){
 
 function library(){
   if(!state.user)return view('Моя библиотека',btn('login','Войти в библиотеку',{to:'library'}),'menu','Меню');
-  const list=state.orders.map(o=>{
+  const freeBooks=publicBooks().filter(b=>b.fullFree&&!owned(b)).map(b=>
+    '<a class="entry" href="'+url('book',{id:b.id})+'">'+artwork(b)+'<span>'+text(b.title)+'</span>'+offerLabel(b)+'</a>').join('');
+  const list=freeBooks+state.orders.map(o=>{
     const b=books.find(b=>b.id===o.book);
     if(!b)return '';
     const ok=o.status==='paid';
@@ -493,7 +519,7 @@ function library(){
 }
 const statusName=status=>({paid:'Оплата подтверждена',pending:'Ожидает оплаты',failed:'Оплата не прошла',refunded:'Платёж возвращён'})[status]||'Заказ не найден';
 function checkout(){
-  if(paid()||(!book.available&&order?.status!=='pending'))return bookPage();
+  if(book.fullFree||paid()||(!book.available&&order?.status!=='pending'))return bookPage();
   if(order?.status==='pending')return payment();
   const confirm=`<form data-kind="order">
     <label class="agreement"><input type="checkbox" name="accepted" required><span>Принимаю условия ${a('terms','оферты')}</span></label>
@@ -509,7 +535,7 @@ function checkout(){
         <p>Наталья Маменишкис</p>
         <div class="engraving" aria-hidden="true"></div>
         ${accessTerms(book)}
-        <div class="total"><span>К оплате</span><strong>${money(book.price)}</strong></div>
+        ${offerLabel(book)}<div class="total"><span>К оплате</span><strong>${money(book.price)}</strong></div>
         ${actions}
         <p class="payment-note">После подтверждения оплаты книга появится в библиотеке.</p>
       </div>
@@ -538,7 +564,7 @@ function legalPage(){
     'menu','Меню');
 }
 const pages={index:home,menu:menuPage,books:allBooks,author:authorPage,book:bookPage,contents,read:reader,library,account,settings,
-  writer:loginPage,login:loginPage,register:loginPage,recover:loginPage,verify:loginPage,checkout,payment,result,
+  login:loginPage,register:loginPage,recover:loginPage,verify:loginPage,checkout,payment,result,
   privacy:legalPage,terms:legalPage,consent:legalPage,admin:adminPage,edit:editPage,orders:ordersPage,
   delete:deletePage,review:reviewPage};
 async function render(){
@@ -546,6 +572,7 @@ async function render(){
   activeChapter=null;
   const route=inline?location.hash.slice(2).split('?'):[location.pathname.split('/').pop().replace(/\.html$/,''), location.search];
   page=route[0]||'index';query=new URLSearchParams(route[1]);id=query.get('id')||'';
+  if(page==='writer')page='login';
   try {
     await loadState();
     if(serial!==version)return;
@@ -557,17 +584,17 @@ async function render(){
     if(!Object.hasOwn(pages,page)||(['book','read','contents','checkout','payment','result'].includes(page)&&(!book||(!book.published&&!paid()))))
       return view('Страница недоступна',btn('books','Все книги'));
     if(['admin','edit','orders','delete','review'].includes(page)&&!state.admin)
-      return state.user?view('Доступ только для автора',btn('account','Мой кабинет')):go('writer');
-    if(page==='writer'&&state.user)return state.admin?go('admin'):view('Вы вошли как читатель',ctl('logout','Выйти из аккаунта','action'));
+      return state.user?view('Доступ только для автора',btn('account','Мой кабинет')):go('login');
+    if(page==='login'&&state.user)return location.replace(url(state.admin?'admin':'account'));
     await pages[page]();
     layout();
   } catch(e){view('Не удалось открыть страницу',btn('index','На главную'));showError(e);}
   finally{if(serial===version)returnLinks();}
 }
 async function auth(data){
-  const action=page==='writer'?'author-login':page==='recover'&&query.get('token')?'reset':page;
+  const action=page==='recover'&&query.get('token')?'reset':page;
   const response=await api(action,{...data,token:query.get('token')||''});
-  if(action==='author-login')return go('admin');
+  if(response.admin)return location.replace(url('admin'));
   if(response.sent)return view('Проверьте почту',(state.local?'<p>Скопируйте ссылку из окна локального сервера в браузер.</p>':'<p>Если адрес доступен, на него придёт письмо со ссылкой.</p>')+a('login','Вернуться ко входу'));
   if(action==='verify'||action==='reset')return go('account');
   destination();
@@ -579,7 +606,7 @@ async function formAction(form){
     case 'password':
       if(data.new!==data.again)throw Error('Пароли не совпадают.');
       await api('password',{old:data.old,new:data.new});
-      return go(state.admin||state.temporary?'writer':'login',{changed:1});
+      return go('login',{changed:1});
     case 'profile':
       await api('profile',{name:data.name});
       put('font',Number(data.size));put('light',data.theme==='light');
@@ -594,6 +621,14 @@ async function formAction(form){
 }
 async function handle(name,el){
   switch(name){
+    case 'toggle-password':{
+      const input=el.closest('.password-field').querySelector('input');
+      const visible=input.type==='password';
+      input.type=visible?'text':'password';
+      el.textContent=visible?'Скрыть':'Показать';
+      el.setAttribute('aria-pressed',String(visible));
+      return;
+    }
     case 'toc':return chapterMenu(el);
     case 'gift':return coffee(books.find(b=>b.id===el.dataset.book),el);
     case 'back':return backwards();
@@ -628,7 +663,7 @@ function adminPage(){
   const management=books.map(b=>`<article class="manage-book">
     ${artwork(b)}
     <div><h2>${text(b.title)}</h2>
-      <p>${b.published?'На сайте':'Черновик'} · Главы — ${b.titles.length}${b.price?' · '+money(b.price):''}</p></div>
+      <p>${b.published?'На сайте':'Черновик'} · Главы — ${b.titles.length}${b.fullFree?' · Бесплатно':b.price?' · '+money(b.price):''}</p></div>
     <div class="controls">${btn('edit','Изменить',{id:b.id})}${b.published?btn('book','Открыть',{id:b.id}):''}</div>
     </article>`).join('');
   view('Мои произведения','<div class="controls">'+btn('edit','+ Добавить книгу')+btn('orders','Заказы и доступы')+'</div>'+
@@ -674,19 +709,49 @@ async function editPage(){
   <label>Название<input name="title" value="${text(b.title)}" maxlength="180" required></label>
   <div class="grid"><label>Жанр<input name="genre" value="${text(b.genre)}" maxlength="90"></label>
   <label>Возрастное ограничение<input name="age" placeholder="Например, 18+" value="${text(b.age)}" maxlength="12"></label>
-  <label>Цена в рублях<input type="number" name="price" value="${text(b.price)}" min="1" max="100000" required></label>
+  <label>Обычная цена, ₽<input type="number" name="price" value="${text(b.basePrice??b.price??b.catalogPrice)}" min="1" max="100000" required></label>
   
   <label>Позиция в каталоге<input name="position" type="number" min="1" max="100000" required value="${text(b.position||books.length+1)}"></label>
   <label>Статус<select name="status"><option>Завершена</option><option ${b.status==='В процессе'?'selected':''}>В процессе</option></select></label></div>
+  <label>Доступ и акции<select name="mode">
+    <option value="paid">Обычная цена</option>
+    <option value="discount">Скидка на период</option>
+    <option value="free">Бесплатно после входа</option>
+    <option value="temporary">Бесплатно на период после входа</option>
+  </select></label>
+  <label id="percent">Скидка, %<input name="discount" type="number" min="1" max="99" value="${b.discount||10}"></label>
+  <div id="period"><div class="grid">
+    <label>С<input type="date" name="start" value="${text(b.start)}"></label>
+    <label>По включительно<input type="date" name="end" value="${text(b.end)}"></label>
+  </div><p class="note">Даты по Москве. Для досрочного завершения выберите обычную цену и сохраните книгу.</p></div>
+  <p class="note" id="preview-price" aria-live="polite"></p>
   <p class="note">Для книги в процессе укажите разовую цену подписки. При завершении выберите «Завершена» и увеличьте цену. У подписчиков доступ сохранится.</p>
   <label>Обложка · JPEG, PNG или WebP до 2 МБ<input type="file" data-cover accept="image/jpeg,image/png,image/webp"></label>
   </div></div>
-  <label>Аннотация<textarea name="intro" maxlength="3000" rows="4">${text(b.intro)}</textarea></label>
+  <label>Аннотация<textarea name="intro" maxlength="50000" rows="4">${text(b.intro)}</textarea></label>
   </div><div id="chapter-form" hidden><div id="chapters"></div>${ctl('add','+ Добавить главу','action')}</div>
   <label><input type="checkbox" name="published" ${b.published?'checked':''}>Опубликовать книгу</label>
   ${submit('Сохранить книгу')}${id?a('delete','Удалить книгу',{id}):''}</form>`,'admin','Кабинет автора');
   chapterFields();
   showEditorTab(false);
+  const fields=$('form').elements;
+  fields.mode.value=b.mode||'paid';
+  function updateOffer(){
+    const mode=fields.mode.value, sale=mode==='discount', timed=sale||mode==='temporary';
+    $('#percent').hidden=!sale;
+    $('#period').hidden=!timed;
+    fields.discount.disabled=!sale;
+    fields.discount.required=sale;
+    fields.start.disabled=fields.end.disabled=!timed;
+    fields.start.required=fields.end.required=timed;
+    fields.end.min=fields.start.value;
+    fields.price.min=mode==='free'?0:1;
+    fields.price.required=mode!=='free';
+    $('#preview-price').textContent=sale?'Цена по акции — '+money(fields.price.value*(100-fields.discount.value)/100):
+      mode==='paid'?'Первые две главы открыты всем.':'Во время бесплатного доступа книгу видят только вошедшие читатели.';
+  }
+  $('#book-form').addEventListener('input',updateOffer);
+  updateOffer();
   $('form').addEventListener('invalid',()=>showEditorTab(false),true);
 }
 function showEditorTab(chapters){
@@ -728,8 +793,9 @@ async function saveBook(){
     chapters:editorData.chapters,revision:editorData.revision||0};
   if(!b.title.trim()||(!b.cover&&!catalog.some(x=>x.id===id)))throw Error('Добавьте название и обложку.');
   if(b.chapters.some(c=>!c.draft&&(!c.title||!c.body.trim())))throw Error('Проверьте текст и названия публикуемых глав.');
-  if(b.published && !unfinished(b) && b.chapters.filter(c=>!c.draft).length<b.free)throw Error('Опубликуйте первые две главы.');
-  if(book&&unfinished(book)&&!unfinished(b)&&b.price<=book.price)throw Error('При завершении книги укажите цену выше цены подписки.');
+  const announcement=catalog.some(x=>x.id===id)&&!book?.titles.length&&b.chapters.every(c=>c.draft);
+  if(b.published && !announcement && b.mode!=='free' && !unfinished(b) && b.chapters.filter(c=>!c.draft).length<b.free)throw Error('Опубликуйте первые две главы.');
+  if(b.mode!=='free'&&book&&unfinished(book)&&!unfinished(b)&&b.price<=book.basePrice)throw Error('При завершении книги укажите цену выше цены подписки.');
 
   if(new Blob([JSON.stringify(b)]).size>8000000)throw Error('Книга с иллюстрациями превышает 8 МБ. Уменьшите изображения.');
   await api('store-book',b);

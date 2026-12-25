@@ -17,6 +17,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+from datetime import date, datetime, timedelta, timezone
+
 ROOT = Path(__file__).resolve().parent
 DATA = Path(os.getenv("FANTASY_DATA", str(Path.home() / ".fantasy-universe"))).resolve()
 BOOKS = list(re.findall(r"id: '([a-z-]+)'", (ROOT / 'js/catalog.js').read_text(encoding="utf-8")))
@@ -90,8 +92,8 @@ def initialize():
         if ADMIN and not db.execute("SELECT id FROM users WHERE admin=1").fetchone():
             if db.execute("SELECT id FROM users WHERE email=?",(ADMIN,)).fetchone():
                 raise SystemExit("Почта автора уже принадлежит читателю. Выберите отдельный адрес.")
-            if not 14 <= len(secret) <= 128:
-                raise SystemExit("Для первого запуска с автором задайте AUTHOR_PASSWORD (14–128 символов).")
+            if not 10 <= len(secret) <= 128:
+                raise SystemExit("Для первого запуска с автором задайте AUTHOR_PASSWORD (10–128 символов).")
             salt = secrets.token_bytes(16)
             db.execute("INSERT INTO users(email,salt,password,admin,verified) VALUES(?,?,?,1,1)",
                        (ADMIN,salt,password_hash(secret,salt)))
@@ -174,7 +176,28 @@ def chapters(row, include_drafts=False):
     return [c for c in items if include_drafts or not c["draft"]]
 
 
-def details(row):
+def promotion(data):
+    mode = data.get('mode', 'paid')
+    if mode not in ('paid', 'discount', 'free', 'temporary'):
+        raise Invalid('Выберите режим продажи.')
+    discount = integer(data.get('discount'), 1, 99) if mode == 'discount' else 0
+    start = end = ''
+    if mode in ('temporary', 'discount'):
+        try:
+            start = date.fromisoformat(data.get('start')).isoformat()
+            end = date.fromisoformat(data.get('end')).isoformat()
+        except (ValueError, TypeError):
+            raise Invalid('Укажите обе даты акции.') from None
+        if start > end:
+            raise Invalid('Проверьте даты акции.')
+    return dict(mode=mode, start=start, end=end, discount=discount)
+
+
+def today_moscow():
+    return datetime.now(timezone(timedelta(hours=3))).date().isoformat()
+
+
+def details(row, today=None):
     info = json.loads(row['meta'])
     key = row["id"]
     info.setdefault('position', BOOKS.index(key)+1 if key in BOOKS else 100000)
@@ -184,9 +207,16 @@ def details(row):
         info["intro"] = row["intro"]
     titles = [item["title"] for item in chapters(row)] if row["published"] else []
     free = 2
-    sale = (INSTRUCTIONS and len(titles)>free and row["price"]
+    today = today or today_moscow()
+    period = info.get('start', '') <= today <= info.get('end', '')
+    mode = info.get('mode', 'paid')
+    full = mode == 'free' or (mode == 'temporary' and period)
+    percent = info['discount'] if mode == 'discount' and period else 0
+    base = row['price']
+    price = 0 if full else base * (100 - percent) / 100 if percent else base
+    sale = (not full and INSTRUCTIONS and len(titles)>free and row["price"]
             and all(len(documents().get(k,'')) for k in ('terms','privacy','consent')))
-    return dict(info, price=row["price"], free=free, titles=titles, available=bool(sale),
+    return dict(info, price=price, basePrice=base, fullFree=full, activeDiscount=percent, free=free, titles=titles, available=bool(sale),
                 published=bool(row['published']), revision=row['revision'])
 
 
@@ -196,16 +226,17 @@ def store_book(db, data, row, key):
     revision = integer(data.get('revision'))
     if (row and row['revision']!=revision) or (not row and revision):
         raise Invalid('Откройте актуальную версию книги перед сохранением.',409)
-    price = integer(data.get('price'),1)
-    meta = dict(title=string(data.get("title"),180,True).strip(), genre=string(data.get("genre",""),90),
+    offer = promotion(data)
+    price = integer(data.get('price'), 0 if offer['mode']=='free' else 1)
+    meta = dict(**offer, title=string(data.get("title"),180,True).strip(), genre=string(data.get("genre",""),90),
                 age=string(data.get("age",""),12),position=integer(data.get("position"),1),
                 status=data.get("status"),cover=photo(data.get('cover')) if data.get('cover') or key not in BOOKS else '')
     if meta['status'] not in ('Завершена','В процессе'):
         raise Invalid('Проверьте статус книги.')
     free = 2
-    if row and details(row).get('status')=='В процессе' and meta['status']=='Завершена' and price <= (row['price'] or 0):
+    if offer['mode']!='free' and row and details(row).get('status')=='В процессе' and meta['status']=='Завершена' and price <= (row['price'] or 0):
         raise Invalid("При завершении книги укажите цену выше цены подписки.")
-    intro = string(data.get("intro",""),3000)
+    intro = string(data.get("intro",""),50000)
     items = data.get('chapters')
     if not isinstance(items,list) or len(items)>1000:
         raise Invalid('Проверьте список глав.')
@@ -218,7 +249,11 @@ def store_book(db, data, row, key):
                           photos=[photo(p) for p in c.get('photos',[])],draft=draft))
     published = data.get('published') is True
     count = sum(not c["draft"] for c in clean)
-    if published and count<free and meta['status']=='Завершена':
+    if published and offer['mode']=='free' and not count:
+        raise Invalid("Опубликуйте хотя бы одну главу.")
+    # Allow editing a catalogue announcement before its sample is ready.
+    announcement = key in BOOKS and row and not chapters(row) and count == 0
+    if published and not announcement and offer['mode']!='free' and count<free and meta['status']=='Завершена':
         raise Invalid("Опубликуйте первые две главы.")
     if row and db.execute("SELECT id FROM orders WHERE book=? AND status IN ('paid','pending')",(key,)).fetchone():
         if not published or count<len(chapters(row)):
@@ -268,8 +303,6 @@ def account_action(db, route, data, address, now, token):
             password = string(data.get("password"),128)
             if len(password)<10:
                 raise Invalid('Минимум 10 символов.')
-            if len(password)<14 and db.execute("SELECT admin FROM users WHERE id=?",(uid,)).fetchone()[0]:
-                raise Invalid('Для автора нужно минимум 14 символов.')
             salt = secrets.token_bytes(16)
             db.execute("UPDATE users SET salt=?,password=? WHERE id=?",(salt,password_hash(password,salt),uid))
             db.execute("DELETE FROM sessions WHERE user=?",(uid,))
@@ -284,9 +317,9 @@ def account_action(db, route, data, address, now, token):
         password = string(data.get("password"),128)
         if len(password)<10:
             raise Invalid('Минимум 10 символов.')
-    if route in ('login','author-login'):
+    if route == 'login':
         derived = password_hash(password,account["salt"] if account else bytes(16))
-        if not account or not hmac.compare_digest(account["password"],derived) or bool(account['admin']) != (route=='author-login'):
+        if not account or not hmac.compare_digest(account["password"],derived):
             raise Invalid("Проверьте почту или пароль.",401)
         if not account['verified']:
             raise Invalid('Подтвердите почту. Для получения новой ссылки воспользуйтесь восстановлением пароля.',403)
@@ -294,7 +327,7 @@ def account_action(db, route, data, address, now, token):
         sid = secrets.token_urlsafe(32)
         lifetime = 8*3600 if account['admin'] else 24*3600
         db.execute("INSERT INTO sessions VALUES(?,?,?)",(digest(sid),account['id'],now+lifetime))
-        return {"_cookie":SESSION+"="+sid+COOKIE}
+        return {"_cookie":SESSION+"="+sid+COOKIE, "admin":bool(account["admin"] and not account["temporary"])}
     if route=='register':
         if not db.execute('SELECT 1 FROM users WHERE admin=1').fetchone():
             raise Invalid('Сначала необходимо настроить аккаунт автора.',503)
@@ -335,14 +368,21 @@ def dispatch(db, method, route, data, identity, address):
     if method=="GET" and route=="state":
         orders = db.execute("SELECT id,book,price,status FROM orders WHERE user=? ORDER BY id DESC",(uid,))
         rows = db.execute("SELECT * FROM books WHERE removed=0 AND (published=1 OR ?)",(admin,))
-        return dict(books={x["id"]:details(x) for x in rows},documents=documents(),
+        today = today_moscow()
+        catalog = {x["id"]: details(x, today) for x in rows}
+        if not uid:
+            catalog = {k:v for k,v in catalog.items() if not v['fullFree']}
+        return dict(books=catalog,documents=documents(),
                     user=user["email"] if user else None,name=user["name"] if user else '',
                     gifts=bool(GIFT_INSTRUCTIONS),admin=admin,temporary=temporary,orders=list(map(dict,orders)),instructions=INSTRUCTIONS if uid else "")
     if method=="GET" and route=="chapter":
         if not row or not row["published"]:
             raise Invalid("Глава недоступна.",404)
         i = integer(data.get("index"))
-        if i >= details(row)["free"] and not admin and not db.execute(
+        info = details(row)
+        if info['fullFree'] and not uid:
+            raise Invalid("Глава недоступна.",404)
+        if not info['fullFree'] and i >= info["free"] and not admin and not db.execute(
             "SELECT id FROM orders WHERE user=? AND book=? AND status='paid'",(uid,book)).fetchone():
             raise Invalid("Для чтения этой главы нужен доступ к книге.",403)
         items = chapters(row)
@@ -354,7 +394,7 @@ def dispatch(db, method, route, data, identity, address):
             raise Invalid("Приём подарков пока не подключён.",409)
         amount = integer(data.get("amount"),150,2**53-1)
         return dict(amount=amount, instructions=GIFT_INSTRUCTIONS)
-    if method=="POST" and route in ("register","login","author-login","verify","reset","recover"):
+    if method=="POST" and route in ("register","login","verify","reset","recover"):
         return account_action(db,route,data,address,now,token)
     if method=="POST" and route=="logout":
         db.execute("DELETE FROM sessions WHERE hash=?",(token,))
@@ -364,8 +404,8 @@ def dispatch(db, method, route, data, identity, address):
     if method=="POST" and route=="password":
         old = string(data.get("old"),128,True)
         new = string(data.get("new"),128,True)
-        if len(new)<14 or old==new:
-            raise Invalid("Выберите другой пароль длиной от 14 символов.")
+        if len(new)<10 or old==new:
+            raise Invalid("Выберите другой пароль длиной от 10 символов.")
         if not hmac.compare_digest(password_hash(old,user["salt"]),user["password"]):
             raise Invalid("Неверный текущий пароль.",403)
         salt=secrets.token_bytes(16)
@@ -376,7 +416,8 @@ def dispatch(db, method, route, data, identity, address):
         db.execute('UPDATE users SET name=? WHERE id=?',(string(data.get("name"),80,True).strip(),uid))
         return {}
     if method=="POST" and route=="order":
-        if not row or not details(row)["available"] or row["price"]!=data.get("price") or data.get('accepted') is not True:
+        offer = details(row) if row else None
+        if not offer or not offer["available"] or offer["price"]!=data.get("price") or data.get('accepted') is not True:
             raise Invalid("Проверьте условия заказа и согласие с офертой.",409)
         prior = db.execute("SELECT * FROM orders WHERE user=? AND book=?",(uid,book)).fetchone()
         if prior and prior['status'] in ('paid','pending'):
@@ -388,9 +429,9 @@ def dispatch(db, method, route, data, identity, address):
         number = max(db.execute('SELECT coalesce(max(id),0) FROM orders').fetchone()[0],
                      db.execute('SELECT coalesce(max(order_id),0) FROM history').fetchone()[0],
                      prior['id'] if prior else 0)+1
-        db.execute("INSERT INTO orders(id,user,book,price,created) VALUES(?,?,?,?,?)",(number,uid,book,row["price"],now))
+        db.execute("INSERT INTO orders(id,user,book,price,created) VALUES(?,?,?,?,?)",(number,uid,book,offer["price"],now))
         db.execute("INSERT INTO history(order_id,status,price,ts,actor,book) VALUES(?,?,?,?,?,?)",
-                   (number,'pending',row["price"],now,uid,book))
+                   (number,'pending',offer["price"],now,uid,book))
         return {}
     if not admin:
         raise Invalid("Доступ только для автора.",403)
@@ -434,7 +475,7 @@ class Handler(BaseHTTPRequestHandler):
     def reply(self, body, mime, status=200, cookie=None):
         self.send_response(status)
         self.send_header("Content-Type",mime)
-        self.send_header("Referrer-Policy","no-referrer")
+        self.send_header("Referrer-Policy","no-referrer" if "token" in parse_qs(urlsplit(self.path).query) else "same-origin")
         self.send_header("Cache-Control","no-store")
         self.send_header("X-Content-Type-Options","nosniff")
         self.send_header("Content-Security-Policy",

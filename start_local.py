@@ -18,7 +18,7 @@ def main():
         server.ADMIN=input('Почта владельца сайта: ').strip().lower()
         if not server.ADMIN:
             raise SystemExit('Запустите сайт снова, когда будет известна почта автора.')
-        password=getpass.getpass('Пароль автора (от 14 символов): ')
+        password=getpass.getpass('Пароль автора (от 10 символов): ')
         if password!=getpass.getpass('Повторите пароль: '):
             raise SystemExit('Пароли не совпали.')
         os.environ['AUTHOR_PASSWORD']=password
